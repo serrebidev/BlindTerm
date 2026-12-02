@@ -158,6 +158,35 @@ public sealed class TerminalHost : IDisposable
         get { lock (_gate) return _session?.ProgramOwnsInput ?? false; }
     }
 
+    /// <summary>
+    /// Whether a Windows shell on this machine is reading the line, so that what it would run
+    /// can be looked up here. WSL, SSH and anything the shell has started are somewhere else.
+    /// </summary>
+    public bool AtWindowsShellPrompt
+    {
+        get
+        {
+            int pid;
+            lock (_gate)
+            {
+                if (_session is not PtySession
+                    { Kind: TerminalSessionKind.Shell or TerminalSessionKind.Handoff } pty) return false;
+                pid = pty.ProcessId;
+            }
+            if (pid <= 0 || ProcessTree.HasChild(pid)) return false;
+            try
+            {
+                using var shell = System.Diagnostics.Process.GetProcessById(pid);
+                return shell.ProcessName.ToLowerInvariant() is "pwsh" or "powershell" or "cmd";
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException
+                                       or System.ComponentModel.Win32Exception)
+            {
+                return false; // it exited while being asked about
+            }
+        }
+    }
+
     public TerminalHost(int columns, int rows, SynchronizationContext ui)
     {
         _ui = ui;

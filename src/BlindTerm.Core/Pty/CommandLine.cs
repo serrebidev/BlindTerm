@@ -46,6 +46,13 @@ internal static class CommandLine
                             Environment.GetEnvironmentVariable("PATHEXT"),
                             File.Exists);
 
+    /// <summary>The full path of a bare program name, as a shell would find it, or null.</summary>
+    public static string? Find(string program)
+        => Resolve(program,
+                   Environment.GetEnvironmentVariable("PATH"),
+                   Environment.GetEnvironmentVariable("PATHEXT"),
+                   File.Exists);
+
     /// <summary>The same, against a stated PATH and file system, so it can be tested.</summary>
     public static string ForCreateProcess(
         string commandLine, string? path, string? pathExt, Func<string, bool> exists)

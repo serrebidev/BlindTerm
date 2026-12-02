@@ -4,6 +4,14 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.34 - 2026-12-02
+
+- OpenCode 2 starts. It made mini a subcommand and dropped the `--mini` and `--no-replay` options BlindTerm added, so every plain `opencode` stopped at "Unrecognized flag". BlindTerm now asks the installed OpenCode which version it is and starts mini the way that version spells it. `opencode mini`, `opencode --mini` and `opencode2` work too.
+- Where the version cannot be asked, over SSH, in WSL or in a nested shell, a bare `opencode` is left as typed. Type `opencode mini` (version 2) or `opencode --mini` (version 1) there.
+- `opencode auth`, `plug`, `console`, `generate` and every version 2 subcommand are left alone. They used to be started with mini's options and fail.
+- A prompt that begins with "claude", "codex" or "opencode" reaches the local agent it was typed to as typed, without launch options added to it.
+- An agent started from a line finished with Tab, or from a console Windows handed over, is remembered, so number keys answer its questions.
+
 ## v0.7.33 - 2026-11-24
 
 - Help, Report an issue on GitHub asks for a title and a description in accessible dialogs, then opens GitHub's new issue page with both filled in and your BlindTerm version and system added. Sign in on GitHub and press Create.

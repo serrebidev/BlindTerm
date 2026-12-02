@@ -9,6 +9,7 @@ using BlindTerm.App.Defterm;
 using BlindTerm.Core;
 using BlindTerm.Core.DefaultTerminal;
 using BlindTerm.Core.Net;
+using BlindTerm.Core.Pty;
 using BlindTerm.Core.Sound;
 using BlindTerm.Core.Speech;
 using BlindTerm.Core.Triggers;
@@ -1892,6 +1893,10 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>Which OpenCode a line typed now would start, when that is on this machine.</summary>
+    private int? OpenCodeMajor(string executable)
+        => _host.AtWindowsShellPrompt ? ProgramVersion.Major(executable) : null;
+
     private void Submit()
     {
         // A dial in progress owns the window for the few seconds it lasts. Saying so is the
@@ -1918,7 +1923,10 @@ public sealed class MainForm : Form
             // when the completion stopped, and that is the only account of what was run. A
             // completed line can start the ssh client exactly as a typed one can.
             if (!_host.ProgramOwnsInput)
+            {
                 _sshLineProgram = SshCommand.IsSshLaunch(_command.Text);
+                _agentLineProgram = AccessibleAgentCommand.IsAgentLaunch(_command.Text);
+            }
             // The pending text and every character typed after completion already reached the
             // program. Only Return remains; resending the edit control would duplicate text.
             _host.SendLine(string.Empty, _agentLineProgram);
@@ -1940,6 +1948,7 @@ public sealed class MainForm : Form
         // itself and must not clear the identity remembered from its launch command. An SSH
         // session reports that the far end owns input for its whole lifetime, so its explicit
         // agent launch is the reliable boundary instead of the local process tree.
+        bool atShellPrompt = !_host.ProgramOwnsInput || _host.AtWindowsShellPrompt;
         if (_host.Kind == TerminalSessionKind.Ssh)
         {
             if (!_agentLineProgram && AccessibleAgentCommand.IsAgentLaunch(text))
@@ -1955,9 +1964,17 @@ public sealed class MainForm : Form
             _sshLineProgram = _host.Kind != TerminalSessionKind.Remote
                               && SshCommand.IsSshLaunch(text);
         }
-        string accessible = _host.Kind == TerminalSessionKind.Remote
-            ? text
-            : AccessibleAgentCommand.Adapt(text);
+        else if (atShellPrompt)
+        {
+            // A handed-over console always reports that its program owns input, even when that
+            // program is a shell sitting at its prompt.
+            _agentLineProgram = AccessibleAgentCommand.IsAgentLaunch(text);
+        }
+        // A prompt that happens to begin with an agent's name is not a launch.
+        string accessible = AccessibleAgentCommand.ShellReads(
+                _host.Kind, !atShellPrompt, _agentLineProgram)
+            ? AccessibleAgentCommand.Adapt(text, OpenCodeMajor)
+            : text;
         _foregroundProgram.Submitted(text);
         _news.SuppressCommandEcho(accessible);
         // Only an agent CLI's composer is worth keeping the Return waiting for. A shell that
@@ -2673,7 +2690,7 @@ public sealed class MainForm : Form
             bool shellReadsTheLine = !foregroundLineProgram
                 && _host.Kind != TerminalSessionKind.Remote;
             string pending = shellReadsTheLine
-                ? AccessibleAgentCommand.Adapt(_command.Text)
+                ? AccessibleAgentCommand.Adapt(_command.Text, OpenCodeMajor)
                 : _command.Text;
 
             // The unfinished line as it stands now is the prompt alone: everything typed is
