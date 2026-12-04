@@ -13,8 +13,10 @@ namespace BlindTerm.App;
 /// is its copy-friendly linear TUI, and staying out of the alternate screen is what keeps the
 /// command line -- and therefore the keys its pickers are driven with -- on screen at all.
 /// OpenCode's minimal interface is its intended linear path: an option in version 1, a
-/// subcommand in version 2, and neither accepts the other's. Freebuff exposes no corresponding
-/// switch and already renders inline, so no unsupported argument is invented for it.
+/// subcommand in version 2, and neither accepts the other's. Gemini's screen-reader mode is
+/// its linear path. Freebuff, Muse and Copilot expose no corresponding switch and already
+/// render inline, so no unsupported argument is invented for them; they are still recognised so
+/// their choice prompts keep their number keys.
 /// </summary>
 internal static partial class AccessibleAgentCommand
 {
@@ -37,7 +39,7 @@ internal static partial class AccessibleAgentCommand
     /// <summary>Everything version 2's mini accepts. Its other options belong to the full screen.</summary>
     private static readonly HashSet<string> OpenCodeMiniOptions = new(StringComparer.Ordinal)
     {
-        "--agent", "--continue", "-c", "--fork", "--log-level", "--mini", "--model", "-m",
+        "--agent", "--auto", "--continue", "-c", "--fork", "--log-level", "--mini", "--model", "-m",
         "--no-replay", "--print-logs", "--prompt", "--replay", "--replay-limit", "--server",
         "--session", "-s", "--standalone",
     };
@@ -71,6 +73,10 @@ internal static partial class AccessibleAgentCommand
         if (name.Equals("claude", StringComparison.OrdinalIgnoreCase))
         {
             if (!HasOption(rest, "--ax-screen-reader")) additions.Add("--ax-screen-reader");
+        }
+        else if (name.Equals("gemini", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!HasOption(rest, "--screen-reader")) additions.Add("--screen-reader");
         }
         else if (name.Equals("codex", StringComparison.OrdinalIgnoreCase))
         {
@@ -176,7 +182,7 @@ internal static partial class AccessibleAgentCommand
     [GeneratedRegex("(?:\"[^\"]*\"|'[^']*'|\\S)+", RegexOptions.CultureInvariant)]
     private static partial Regex Words();
 
-    [GeneratedRegex(@"^(?<leading>\s*)(?<executable>(?:claude|codex|opencode2?|freebuff)(?:\.(?:exe|cmd|ps1))?)(?<rest>(?:\s.*)?)$",
+    [GeneratedRegex(@"^(?<leading>\s*)(?<executable>(?:claude|codex|opencode2?|freebuff|gemini|muse|copilot)(?:\.(?:exe|cmd|ps1))?)(?<rest>(?:\s.*)?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SimpleLaunch();
 }

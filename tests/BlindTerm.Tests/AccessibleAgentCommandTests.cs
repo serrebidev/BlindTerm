@@ -13,6 +13,12 @@ public class AccessibleAgentCommandTests
     [InlineData("opencode mini --no-replay")]
     [InlineData("opencode2 mini")]
     [InlineData("freebuff")]
+    [InlineData("gemini")]
+    [InlineData("gemini --yolo")]
+    [InlineData("muse")]
+    [InlineData("muse --yolo")]
+    [InlineData("copilot")]
+    [InlineData("copilot --yolo")]
     public void SimpleAgentLaunchesCanBeRememberedForLaterChoiceKeys(string command)
         => Assert.True(AccessibleAgentCommand.IsAgentLaunch(command));
 
@@ -26,9 +32,18 @@ public class AccessibleAgentCommandTests
     [Theory]
     [InlineData("claude", "claude --ax-screen-reader")]
     [InlineData("claude --resume abc", "claude --ax-screen-reader --resume abc")]
+    [InlineData("claude --dangerously-skip-permissions",
+        "claude --ax-screen-reader --dangerously-skip-permissions")]
     [InlineData("codex", "codex --no-alt-screen -c tui.raw_output_mode=true -c tui.animations=false")]
     [InlineData("codex resume --last",
         "codex --no-alt-screen -c tui.raw_output_mode=true -c tui.animations=false resume --last")]
+    [InlineData("codex --dangerously-bypass-approvals-and-sandbox",
+        "codex --no-alt-screen -c tui.raw_output_mode=true -c tui.animations=false --dangerously-bypass-approvals-and-sandbox")]
+    [InlineData("codex --ask-for-approval never --sandbox danger-full-access",
+        "codex --no-alt-screen -c tui.raw_output_mode=true -c tui.animations=false --ask-for-approval never --sandbox danger-full-access")]
+    [InlineData("gemini", "gemini --screen-reader")]
+    [InlineData("gemini --yolo", "gemini --screen-reader --yolo")]
+    [InlineData("gemini --approval-mode yolo", "gemini --screen-reader --approval-mode yolo")]
     public void SimpleInteractiveLaunchesUseTheAccessibleInterface(string command, string expected)
         => Assert.Equal(expected, AccessibleAgentCommand.Adapt(command));
 
@@ -36,6 +51,8 @@ public class AccessibleAgentCommandTests
     [InlineData("claude --ax-screen-reader")]
     [InlineData("codex --no-alt-screen -c tui.raw_output_mode=false -c tui.animations=true")]
     [InlineData("codex -c tui.alternate_screen=true -c tui.raw_output_mode=true -c tui.animations=false")]
+    [InlineData("gemini --screen-reader")]
+    [InlineData("gemini --screen-reader --yolo")]
     public void ExplicitChoicesAreRespected(string command)
         => Assert.Equal(command, AccessibleAgentCommand.Adapt(command));
 
@@ -50,6 +67,11 @@ public class AccessibleAgentCommandTests
     [Theory]
     [InlineData("freebuff")]
     [InlineData("freebuff --continue")]
+    [InlineData("muse")]
+    [InlineData("muse --yolo")]
+    [InlineData("copilot")]
+    [InlineData("copilot --yolo")]
+    [InlineData("copilot --allow-all")]
     public void FreebuffGetsNoInventedUnsupportedOption(string command)
         => Assert.Equal(command, AccessibleAgentCommand.Adapt(command));
 
@@ -80,6 +102,8 @@ public class AccessibleAgentCommandTests
     [InlineData("opencode -s ses_1 --fork", "opencode mini --no-replay -s ses_1 --fork")]
     [InlineData("opencode --model=a/b --prompt \"run it\"",
         "opencode mini --no-replay --model=a/b --prompt \"run it\"")]
+    [InlineData("opencode --auto", "opencode mini --no-replay --auto")]
+    [InlineData("opencode mini --auto", "opencode mini --no-replay --auto")]
     [InlineData("opencode --replay", "opencode mini --replay")]
     [InlineData("opencode .", "opencode mini --no-replay")]
     [InlineData("opencode . -c", "opencode mini --no-replay -c")]
@@ -97,7 +121,6 @@ public class AccessibleAgentCommandTests
     // Mini takes no directory and no approval option, and none of these start a session.
     [Theory]
     [InlineData("opencode C:\\code\\project")]
-    [InlineData("opencode --auto")]
     [InlineData("opencode --help")]
     [InlineData("opencode mini --help")]
     [InlineData("opencode --version")]

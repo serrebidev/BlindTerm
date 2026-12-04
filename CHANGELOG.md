@@ -4,6 +4,12 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.36 - 2026-12-04
+
+- Muse, Gemini and Copilot launches are recognized, so their choice prompts keep their number keys. Gemini starts in screen-reader mode, the same way Claude starts with `--ax-screen-reader`.
+- YOLO and auto-approve flags now work with the accessible launches. `opencode --auto` and `opencode mini --auto` start mini with auto-approvals on, and the existing bypass flags for Codex and Claude keep their meaning with the accessible flags added.
+- A regression test replays real OpenCode Mini menu bytes through the speech pipeline and checks every arrowed selection is announced once, in order.
+
 ## v0.7.35 - 2026-12-04
 
 - BlindTerm announces the selected item in OpenCode Mini menus, questions, and permission prompts. It reads the question or command before the initial choice.
