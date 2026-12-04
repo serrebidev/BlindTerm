@@ -30,6 +30,9 @@ public sealed class TerminalUpdate
     /// </summary>
     public int? LiveLine { get; set; }
 
+    /// <summary>The currently displayed OpenCode Mini picker or approval prompt.</summary>
+    public Vt.OpenCodeMiniOverlay? OpenCodeOverlay { get; set; }
+
     /// <summary>
     /// Whether these lines were written by the app rather than read from the far end: a ready
     /// message, "Connecting to...", "[Disconnected]".

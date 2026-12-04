@@ -13,6 +13,7 @@ public sealed class TerminalNews
 {
     private readonly LineNews _lines = new();
     private readonly PromptNews _prompt = new();
+    private Vt.OpenCodeMiniOverlay? _openCodeOverlay;
 
     /// <summary>Suppresses the shell's one-line echo of a command already spoken while typing.</summary>
     public void SuppressCommandEcho(string command) => _lines.SuppressCommandEcho(command);
@@ -21,7 +22,11 @@ public sealed class TerminalNews
     /// Forgets what has been said about which line. The screen has been wiped or handed to a
     /// full-screen program, so line numbers no longer mean what they meant.
     /// </summary>
-    public void Reset() => _lines.Reset();
+    public void Reset()
+    {
+        _lines.Reset();
+        _openCodeOverlay = null;
+    }
 
     public IReadOnlyList<string> News(TerminalUpdate update)
     {
@@ -37,6 +42,32 @@ public sealed class TerminalNews
         // no prompt any more" makes the prompt look new again the next time the terminal is
         // read, and it is announced a second time.
         if (update.External) return spoken;
+
+        var overlay = update.OpenCodeOverlay;
+        if (overlay is { AwaitingPrompt: true }) return spoken;
+        var previousOverlay = _openCodeOverlay;
+        _openCodeOverlay = overlay;
+        if (overlay is not null)
+        {
+            if (overlay.Title != previousOverlay?.Title)
+            {
+                spoken.Add(string.Join(" ", new[] { overlay.Title + ".", overlay.Details, overlay.Selection }
+                    .Where(part => part.Length > 0)));
+            }
+            else
+            {
+                if (overlay.Details.Length > 0 && overlay.Details != previousOverlay.Details)
+                {
+                    string details = overlay.Details.StartsWith(previousOverlay.Details, StringComparison.Ordinal)
+                        ? overlay.Details[previousOverlay.Details.Length..].TrimStart()
+                        : overlay.Details;
+                    spoken.Add(details);
+                }
+                if (overlay.Selection.Length > 0 && overlay.Selection != previousOverlay.Selection)
+                    spoken.Add(overlay.Selection);
+            }
+            return spoken;
+        }
 
         spoken.AddRange(_prompt.News(update.LiveText));
 

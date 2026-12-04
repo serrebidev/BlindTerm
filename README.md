@@ -90,6 +90,8 @@ through `9` from either the number row or numpad is sent immediately to a number
 when the command line is empty. A number inside text remains ordinary editable prompt text.
 `Alt+1`, `Alt+2`, and `Alt+3` remain BlindTerm's output, input, and review commands.
 
+In OpenCode Mini, BlindTerm announces the selected menu item or prompt choice as you move. Press `Alt+W` to hear the visible prompt and choices again. When Mini shows a question or permission prompt and the command line is empty, `Tab` and `Shift+Tab` go to Mini. Use `Alt+1` to move to the transcript.
+
 Explicit flags are respected, and subcommands such as `codex exec` or `opencode run` keep working. Compound shell expressions and executable paths are left exactly as typed rather than guessed at.
 
 ## Making BlindTerm your default terminal

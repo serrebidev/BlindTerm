@@ -26,6 +26,7 @@ public sealed class TerminalCore
     private int _publishedCursorColumn = -1;
     private string _publishedLiveText = string.Empty;
     private int? _publishedLiveLine;
+    private OpenCodeMiniOverlay? _publishedOpenCodeOverlay;
 
     public TerminalCore(int columns = 120, int rows = 30, int scrollback = 100_000)
     {
@@ -196,6 +197,9 @@ public sealed class TerminalCore
     {
         TerminalUpdate update = Builder.Publish(beforeWipe);
         bool alternate = update.AlternateScreen is not null;
+        update.OpenCodeOverlay = alternate ? null : OpenCodeMiniOverlay.Read(Engine);
+        bool overlayChanged = update.OpenCodeOverlay != _publishedOpenCodeOverlay;
+        _publishedOpenCodeOverlay = update.OpenCodeOverlay;
         bool modeChanged = alternate != _publishedAlternateScreen;
         bool transcriptChanged = update.NewLines.Count > 0 || update.Edits.Count > 0;
         bool liveChanged = !alternate
@@ -221,10 +225,10 @@ public sealed class TerminalCore
             _publishedLiveLine = update.LiveLine;
         }
 
-        // Styling, redundant cursor addressing and identical repaints carry no information
+        // Outside recognized pickers, styling and redundant cursor addressing carry no information
         // for the transcript, the visible surface, triggers or speech. Keeping them off the
         // UI queue is what lets keyboard and accessibility messages stay at the front of it.
-        if (modeChanged || transcriptChanged || liveChanged || screenChanged)
+        if (modeChanged || transcriptChanged || liveChanged || screenChanged || overlayChanged)
             Updated?.Invoke(update);
     }
 

@@ -161,6 +161,41 @@ public sealed class TerminalEngine
 
     public bool HasRow(int row) => LineAt(row) is not null;
 
+    internal (char First, bool Bold, bool Inverse, int Mode, int Color) TextStyle(int row)
+    {
+        var line = LineAt(row);
+        if (line is null) return default;
+        for (int col = 0; col < line.Length; col++)
+        {
+            var cell = line[col];
+            if (string.IsNullOrWhiteSpace(cell.Content)) continue;
+            var attrs = cell.Attributes;
+            return (cell.Content[0], attrs.IsBold(), attrs.IsInverse(), attrs.GetBgColorMode(), attrs.GetBgColor());
+        }
+        return default;
+    }
+
+    internal string HighlightedText(int row, bool trailingHint)
+    {
+        var line = LineAt(row);
+        if (line is null || line.Length == 0) return string.Empty;
+        int end = line.Length - 1;
+        while (trailingHint && end > 0 && string.IsNullOrWhiteSpace(line[end].Content)) end--;
+        var background = line[end].Attributes;
+        var text = new StringBuilder();
+        for (int col = 0; col < line.Length; col++)
+        {
+            var cell = line[col];
+            var attrs = cell.Attributes;
+            if (attrs.IsInverse() || attrs.GetBgColorMode() != background.GetBgColorMode()
+                || attrs.GetBgColor() != background.GetBgColor())
+                text.Append(cell.Content);
+            else if (text.Length > 0)
+                text.Append(' ');
+        }
+        return text.ToString().Trim();
+    }
+
     /// <summary>
     /// Text of one row.
     ///

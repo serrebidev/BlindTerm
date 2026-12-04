@@ -87,6 +87,7 @@ public sealed class MainForm : Form
     private int? _mirrorFromLine;
     private bool _mirrorFollow;
     private string? _pendingLiveText;
+    private BlindTerm.Core.Vt.OpenCodeMiniOverlay? _openCodeOverlay;
 
     private MspPlayer? _sounds;
     private SoundDownloader? _soundDownloads;
@@ -524,6 +525,8 @@ public sealed class MainForm : Form
         // its farewell line arrives just after. Appending to a disposed text box throws on the
         // UI thread, which ends the process rather than the window.
         if (IsDisposed || Disposing) return;
+
+        if (!update.External) _openCodeOverlay = update.OpenCodeOverlay;
 
         if (update.AlternateScreen is not null)
         {
@@ -1137,7 +1140,7 @@ public sealed class MainForm : Form
     {
         string text = _screen is not null
             ? ScreenNews.Whole(_screen)
-            : string.Join("\n", _transcript.Lines.TakeLast(_host.Engine.Rows));
+            : _openCodeOverlay?.ReviewText ?? string.Join("\n", _transcript.Lines.TakeLast(_host.Engine.Rows));
         Say(text.Length > 0 ? text : "Nothing on screen");
     }
 
@@ -2640,6 +2643,14 @@ public sealed class MainForm : Form
             case AppShortcuts.ScreenTabTarget.Input:
                 ToggleReview();
                 return true;
+        }
+
+        if (_openCodeOverlay?.HasPromptNavigation == true && _command.Focused
+            && _command.TextLength == 0 && keyData is Keys.Tab or (Keys.Shift | Keys.Tab))
+        {
+            EndCompletionEcho();
+            _host.Send(KeyTranslator.Translate(keyData, _host.Engine.ApplicationCursorKeys)!);
+            return true;
         }
 
         switch (AppShortcuts.LineTab(

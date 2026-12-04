@@ -74,6 +74,25 @@ public class TerminalHostTests
     }
 
     [Fact]
+    public void RapidOpenCodeSelectionsStayInOrderOnTheUiThread()
+    {
+        var context = new QueuedContext();
+        using var host = new TerminalHost(80, 25, context);
+        var selections = new List<string>();
+        host.Updated += update =>
+        {
+            if (update.OpenCodeOverlay is { } overlay) selections.Add(overlay.Selection);
+        };
+        host.Core.Feed("\x1b[2;3H\x1b[1mCommands\x1b[0m\x1b[2;76Hesc\x1b[4;3H\x1b[1;7mOpen editor\x1b[0m\x1b[5;3HShow status\x1b[H"u8);
+        host.Core.Feed("\x1b[4;3HOpen editor\x1b[5;3H\x1b[1;7mShow status\x1b[0m\x1b[H"u8);
+
+        Assert.Equal(1, context.Posts);
+        context.RunNext();
+
+        Assert.Equal(["Open editor", "Show status"], selections);
+    }
+
+    [Fact]
     public async Task AConnectionTakesOverTheShellAndReturnsToIt()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

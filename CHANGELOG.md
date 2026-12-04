@@ -4,6 +4,11 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.35 - 2026-12-04
+
+- BlindTerm announces the selected item in OpenCode Mini menus, questions, and permission prompts. It reads the question or command before the initial choice.
+- Press Alt+W to review the visible OpenCode Mini prompt, its choices, and the current selection. With an empty input field, Tab and Shift+Tab navigate OpenCode questions and permission choices. Alt+1 still takes you to the transcript.
+
 ## v0.7.34 - 2026-12-02
 
 - OpenCode 2 starts. It made mini a subcommand and dropped the `--mini` and `--no-replay` options BlindTerm added, so every plain `opencode` stopped at "Unrecognized flag". BlindTerm now asks the installed OpenCode which version it is and starts mini the way that version spells it. `opencode mini`, `opencode --mini` and `opencode2` work too.

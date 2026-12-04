@@ -53,6 +53,7 @@ public sealed class TerminalHost : IDisposable
         {
             if (Update.External || next.External
                 || Update.AlternateScreen is not null || next.AlternateScreen is not null
+                || Update.OpenCodeOverlay != next.OpenCodeOverlay
                 || Update.Quiet != next.Quiet)
                 return false;
 
