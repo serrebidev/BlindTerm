@@ -10,7 +10,10 @@ namespace BlindTerm.Core.Pty;
 ///
 /// An agent CLI can move its accessible interface between major versions, so the file a shell
 /// would run is the only thing that can say which spelling it understands. The answer is kept
-/// until that file changes, because the question is asked on the UI thread.
+/// until that file changes, because the question is asked on the UI thread. A non-answer is
+/// not kept: a cold program -- a large binary meeting an antivirus scanner, a background
+/// service starting with it -- can miss the patience exactly once, and remembering that miss
+/// would leave every launch in the session unadapted for no reason but the first one's luck.
 /// </summary>
 public static partial class ProgramVersion
 {
@@ -25,7 +28,12 @@ public static partial class ProgramVersion
         string? path = Path.IsPathFullyQualified(program) ? program : CommandLine.Find(program);
         if (path is null || !File.Exists(path)) return null;
 
-        return Known.GetOrAdd((path, File.GetLastWriteTimeUtc(path)), key => Ask(key.Path));
+        var key = (path, File.GetLastWriteTimeUtc(path));
+        if (Known.TryGetValue(key, out int? known)) return known;
+
+        int? asked = Ask(path);
+        if (asked is not null) Known[key] = asked;
+        return asked;
     }
 
     internal static int? ParseMajor(string output)

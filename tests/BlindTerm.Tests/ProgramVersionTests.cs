@@ -32,4 +32,24 @@ public class ProgramVersionTests
     [Fact]
     public void AProgramThatIsNotThereHasNoVersion()
         => Assert.Null(ProgramVersion.Major("blindterm-no-such-program"));
+
+    [Fact]
+    public void AProgramThatDoesNotAnswerIsAskedAgain()
+    {
+        string shim = Path.Combine(Path.GetTempPath(), $"blindterm {Guid.NewGuid():N}.cmd");
+        try
+        {
+            // Says nothing that reads as a version: a non-answer, not knowledge.
+            File.WriteAllText(shim, "@echo starting up\r\n");
+            Assert.Null(ProgramVersion.Major(shim));
+            DateTime written = File.GetLastWriteTimeUtc(shim);
+
+            // The same file, unchanged on disk, answers this time -- the way a program
+            // that was merely slow to start does at the next launch.
+            File.WriteAllText(shim, "@echo opencode v2.4.3\r\n");
+            File.SetLastWriteTimeUtc(shim, written);
+            Assert.Equal(2, ProgramVersion.Major(shim));
+        }
+        finally { File.Delete(shim); }
+    }
 }

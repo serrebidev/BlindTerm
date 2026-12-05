@@ -4,6 +4,11 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.37 - 2026-12-05
+
+- OpenCode launches: when BlindTerm asked the installed OpenCode for its version and the answer did not come in time -- a cold OpenCode binary is slow exactly once, meeting an antivirus scanner or starting its background service -- that silence was remembered as "version unknown" for the whole session, so every later `opencode` in the session started in the full-screen interface instead of the mini one. A non-answer is no longer remembered; the next launch asks again.
+- The "Unrecognized flag: --mini" and "Unrecognized flag: --no-replay" errors when starting OpenCode were fixed in v0.7.34. If you still see them, the copy of BlindTerm running is v0.7.33 or earlier; update BlindTerm. OpenCode 2's own full-screen interface is unchanged by any of this: `opencode mini`, which BlindTerm starts for you, is its linear interface under both JAWS and NVDA.
+
 ## v0.7.36 - 2026-12-04
 
 - Muse, Gemini and Copilot launches are recognized, so their choice prompts keep their number keys. Gemini starts in screen-reader mode, the same way Claude starts with `--ax-screen-reader`.
