@@ -810,8 +810,9 @@ public sealed class MainForm : Form
             // A tooltip is a mouse channel: a reader browsing this menu never hears one, and a
             // disabled item cannot be focused to ask. The reason goes in the text, which both
             // readers do read out on a disabled menu item.
-            _defaultTerminalItem.Text = "Use BlindTerm as the &default terminal (needs Windows 11)";
-            _defaultTerminalItem.ToolTipText = "Windows 11 or later is needed to choose a default terminal.";
+            string need = StoreCopy.IsInstalled ? "the download from the BlindTerm website" : "Windows 11";
+            _defaultTerminalItem.Text = $"Use BlindTerm as the &default terminal (needs {need})";
+            _defaultTerminalItem.ToolTipText = $"Choosing a default terminal needs {need}.";
             return;
         }
 
@@ -1791,7 +1792,7 @@ public sealed class MainForm : Form
     private void ConfigureAutomaticUpdates()
     {
         _updateTimer.Stop();
-        if (!_settings.AutomaticallyCheckForUpdates) return;
+        if (!_settings.AutomaticallyCheckForUpdates || StoreCopy.IsInstalled) return;
 
         int minutes = Math.Clamp(_settings.UpdateCheckIntervalMinutes,
             AppSettings.MinimumUpdateCheckIntervalMinutes,
@@ -1802,6 +1803,13 @@ public sealed class MainForm : Form
 
     private async Task CheckForUpdates(bool automatic = false)
     {
+        if (StoreCopy.IsInstalled)
+        {
+            if (automatic) return;
+            Say("The Microsoft Store updates this copy. Opening it");
+            Process.Start(new ProcessStartInfo(StoreCopy.UpdatesPage) { UseShellExecute = true });
+            return;
+        }
         if (_checkingForUpdates) return;
         _checkingForUpdates = true;
         _checkUpdatesItem.Enabled = false;

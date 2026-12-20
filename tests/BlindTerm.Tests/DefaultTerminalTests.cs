@@ -48,6 +48,9 @@ public sealed class DefaultTerminalTests : IDisposable
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 
+    [Fact]
+    public void AnUnpackagedBuildIsNotAStoreCopy() => Assert.False(StoreCopy.IsInstalled);
+
     // ---- Reading the choice ----
 
     [Fact]

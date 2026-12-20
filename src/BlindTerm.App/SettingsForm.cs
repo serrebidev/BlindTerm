@@ -71,6 +71,7 @@ internal sealed class SettingsForm : Form
         _automaticUpdates.AutoSize = true;
         _automaticUpdates.Checked = Settings.AutomaticallyCheckForUpdates;
         _automaticUpdates.AccessibleName = "Automatically check for updates";
+        _automaticUpdates.Enabled = !StoreCopy.IsInstalled;
         _automaticUpdates.AccessibleDescription =
             "Check once when BlindTerm starts, then regularly while it remains open.";
 
@@ -80,7 +81,7 @@ internal sealed class SettingsForm : Form
             (int)_updateInterval.Minimum, (int)_updateInterval.Maximum);
         _updateInterval.Width = 100;
         _updateInterval.AccessibleName = "Update check interval in minutes";
-        _updateInterval.Enabled = _automaticUpdates.Checked;
+        _updateInterval.Enabled = _automaticUpdates.Checked && _automaticUpdates.Enabled;
         _automaticUpdates.CheckedChanged += (_, _) =>
             _updateInterval.Enabled = _automaticUpdates.Checked;
 

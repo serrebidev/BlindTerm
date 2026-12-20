@@ -63,9 +63,10 @@ public static class DefaultTerminalConfig
 
     /// <summary>
     /// Whether this Windows can hand a console over at all. The mechanism arrived in Windows
-    /// 11; on Windows 10 the registry values can be written but nothing reads them.
+    /// 11; on Windows 10 the registry values can be written but nothing reads them. Nothing
+    /// reads what a Microsoft Store copy writes either.
     /// </summary>
-    public static bool IsSupported => Environment.OSVersion.Version.Build >= 22000;
+    public static bool IsSupported => Environment.OSVersion.Version.Build >= 22000 && !StoreCopy.IsInstalled;
 
     /// <summary>
     /// Which terminal is configured now. Unreadable or malformed values read as "Windows

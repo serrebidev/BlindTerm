@@ -4,6 +4,11 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.38 - 2026-12-19
+
+- The Microsoft Store copy: Check for Updates opens the Store's updates page, because the Store updates that copy and it cannot replace its own files. The startup check is off there.
+- The Microsoft Store copy no longer offers to become the default terminal. Windows ignores that choice when a Store app makes it, so it never took effect. The menu item says the website download is needed.
+
 ## v0.7.37 - 2026-12-05
 
 - OpenCode launches: when BlindTerm asked the installed OpenCode for its version and the answer did not come in time -- a cold OpenCode binary is slow exactly once, meeting an antivirus scanner or starting its background service -- that silence was remembered as "version unknown" for the whole session, so every later `opencode` in the session started in the full-screen interface instead of the mini one. A non-answer is no longer remembered; the next launch asks again.
