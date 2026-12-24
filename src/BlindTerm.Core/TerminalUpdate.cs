@@ -55,6 +55,12 @@ public sealed class TerminalUpdate
     public bool Quiet { get; set; }
 
     /// <summary>
+    /// Whether these lines answer one of BlindTerm's own typed commands. Triggers do not read
+    /// them: the list of triggers holds the very words the triggers are waiting for.
+    /// </summary>
+    public bool Answer { get; set; }
+
+    /// <summary>
     /// Non-null while a full-screen program owns the alternate screen -- vim, htop, an editor
     /// over ssh. The transcript is not built while this is set; the screen is what matters.
     /// </summary>

@@ -51,13 +51,15 @@ public sealed class TerminalCore
     /// <param name="quiet">
     /// Whether the lines go in without being announced. See <see cref="TerminalUpdate.Quiet"/>.
     /// </param>
-    public TerminalUpdate AppendExternal(IReadOnlyList<string> lines, bool quiet = false)
+    /// <param name="answer">See <see cref="TerminalUpdate.Answer"/>.</param>
+    public TerminalUpdate AppendExternal(IReadOnlyList<string> lines, bool quiet = false, bool answer = false)
     {
         var update = new TerminalUpdate
         {
             FirstNewLine = Transcript.Count,
             External = true,
             Quiet = quiet,
+            Answer = answer,
         };
         Builder.AppendExternal(lines);
         update.NewLines.AddRange(lines);

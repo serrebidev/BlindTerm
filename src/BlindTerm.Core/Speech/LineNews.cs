@@ -11,11 +11,20 @@ public sealed class LineNews
 {
     private readonly Dictionary<int, string> _announced = new();
     private string? _pendingCommandEcho;
+    private string? _commandPrompt;
     private string? _pendingPromptEcho;
 
     /// <summary>Suppresses the shell's one-line echo of a command already spoken while typing.</summary>
-    public void SuppressCommandEcho(string command)
-        => _pendingCommandEcho = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
+    /// <param name="prompt">
+    /// The prompt it was typed at, for a far end that may not echo at all. Only that prompt
+    /// followed by the command is then its echo: a MUD that echoes nothing would otherwise
+    /// have "You go north" taken for the echo of "north", and never read out.
+    /// </param>
+    public void SuppressCommandEcho(string command, string? prompt = null)
+    {
+        _pendingCommandEcho = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
+        _commandPrompt = prompt?.Trim();
+    }
 
     /// <summary>
     /// Suppresses a finalized transcript copy of a prompt already spoken as the current line.
@@ -59,7 +68,7 @@ public sealed class LineNews
                 _announced[line] = text;
                 continue;
             }
-            if (_pendingCommandEcho is { } command && IsCommandEcho(text, command))
+            if (_pendingCommandEcho is { } command && IsCommandEcho(text, command, _commandPrompt))
             {
                 _pendingCommandEcho = null;
                 _announced[line] = text;
@@ -82,9 +91,12 @@ public sealed class LineNews
         return spoken;
     }
 
-    private static bool IsCommandEcho(string line, string command)
+    private static bool IsCommandEcho(string line, string command, string? prompt)
     {
         string value = line.TrimEnd();
+        if (prompt is not null)
+            return value.EndsWith(command, StringComparison.Ordinal)
+                   && value[..^command.Length].Trim().Equals(prompt, StringComparison.Ordinal);
         return value.Equals(command, StringComparison.Ordinal)
                || value.EndsWith(" " + command, StringComparison.Ordinal);
     }

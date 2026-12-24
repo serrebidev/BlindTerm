@@ -538,13 +538,15 @@ public sealed class MainForm : Form
 
         if (_screen is not null)
         {
-            // LeaveScreenMode restores the authoritative transcript, focus and speech. The
-            // exit update must not be applied again by the normal line-mode pipeline.
+            // LeaveScreenMode puts the whole transcript back, this update's lines included, so
+            // they are not mirrored again. They still have to be read out, logged and shown to
+            // the triggers, and the prompt that came with them is the current line.
             LeaveScreenMode();
-            return;
         }
-
-        QueueTranscriptMirror(update);
+        else
+        {
+            QueueTranscriptMirror(update);
+        }
 
         // A batch the app wrote itself carries no reading of the terminal, so the prompt the
         // shell is sitting at is whatever it already was. Applying this batch's empty live
@@ -564,6 +566,11 @@ public sealed class MainForm : Form
         // spoken: a line a trigger silences was still said, and it belongs in the record
         // somebody reads back later.
         _sessionLog?.Write(update.NewLines);
+        if (_sessionLog is { Failed: true })
+        {
+            CloseSessionLog();
+            Say("Session log stopped. The file could not be written.");
+        }
 
         // Worked out before anything is spoken, because one of the things a trigger can ask
         // for is that a line is not.
@@ -843,6 +850,9 @@ public sealed class MainForm : Form
         // A walk whose connection has ended is over, wherever it had got to.
         CancelWalk();
 
+        // So are the MUD's sounds. Music it asked to have repeated has nobody left to stop it.
+        StopMudSounds();
+
         // The timers belong to the connection too: left armed, they would go on sending
         // their lines to a session that is no longer there to receive them. The pump
         // notices the session is gone as well, but the exit is the moment it is known.
@@ -1079,6 +1089,7 @@ public sealed class MainForm : Form
 
     private void GoToEnd()
     {
+        if (ScreenMode && !_reviewing) ToggleReview();
         FlushTranscriptMirror();
         _transcript.Focus();
         MoveCaret(LastLineStart);
@@ -1223,6 +1234,18 @@ public sealed class MainForm : Form
         return player;
     }
 
+    /// <summary>
+    /// Stops what the MUD is playing and puts its player away. The next sound asked for builds
+    /// another. The timer is left to stop itself, because a trigger's sound may need it.
+    /// </summary>
+    private void StopMudSounds()
+    {
+        _sounds?.Dispose();
+        _sounds = null;
+        _soundDownloads?.Dispose();
+        _soundDownloads = null;
+    }
+
     /// <summary>The last thing said about sounds, so a busy MUD says it once and not per trigger.</summary>
     private MspProblem? _soundProblemSaid;
 
@@ -1264,11 +1287,7 @@ public sealed class MainForm : Form
         if (!_settings.MudSounds)
         {
             // Silence means silence now, not once the current sound has finished.
-            _soundTimer.Stop();
-            _sounds?.Dispose();
-            _sounds = null;
-            _soundDownloads?.Dispose();
-            _soundDownloads = null;
+            StopMudSounds();
         }
 
         try { _settingsStore.Save(_settings); }
@@ -1291,11 +1310,7 @@ public sealed class MainForm : Form
         _settings.DownloadSounds = !_settings.DownloadSounds;
         _downloadSoundsItem.Checked = _settings.DownloadSounds;
 
-        _soundTimer.Stop();
-        _sounds?.Dispose();
-        _sounds = null;
-        _soundDownloads?.Dispose();
-        _soundDownloads = null;
+        StopMudSounds();
 
         TrySaveSettings();
 
@@ -1523,7 +1538,7 @@ public sealed class MainForm : Form
     /// </summary>
     private void ChangeDirectory()
     {
-        if (_host.Kind == TerminalSessionKind.Remote)
+        if (AppShortcuts.IsRemoteHost(_host.Kind))
         {
             Say("There is no local directory to change on a remote host");
             return;
@@ -1560,9 +1575,18 @@ public sealed class MainForm : Form
     /// Quoted, because a chosen folder very often has spaces in it. Single quotes stop
     /// PowerShell expanding anything inside, and a literal one is doubled to escape it. To cmd
     /// they are part of the name, and it stays on the drive it is on unless told otherwise.
+    ///
+    /// PowerShell's cd reads square brackets as a pattern, so it is told the path is literal,
+    /// and it lets a typographic quote end the string as well as a plain one.
     /// </summary>
-    internal static string ChangeDirectoryLine(string? shell, string path)
-        => shell == "cmd" ? $"cd /d \"{path}\"" : $"cd '{path.Replace("'", "''")}'";
+    internal static string ChangeDirectoryLine(string? shell, string path) => shell switch
+    {
+        "cmd" => $"cd /d \"{path}\"",
+        "pwsh" or "powershell" => "Set-Location -LiteralPath '"
+            + string.Concat(path.Select(c => c is '\'' or '\u2018' or '\u2019' or '\u201a' or '\u201b'
+                ? $"{c}{c}" : c.ToString())) + "'",
+        _ => $"cd '{path.Replace("'", "''")}'",
+    };
 
     private void CopyAll()
     {
@@ -1687,11 +1711,7 @@ public sealed class MainForm : Form
             if (_triggerSounds is not null) _triggerSounds.Volume = _settings.SoundVolume;
             // The player holds the old folder, volume and download choice, so it is built
             // again from the new ones rather than asked to change its mind.
-            _soundTimer.Stop();
-            _sounds?.Dispose();
-            _sounds = null;
-            _soundDownloads?.Dispose();
-            _soundDownloads = null;
+            StopMudSounds();
             ConfigureAutomaticUpdates();
             // Last, because it can fail where the session has ended. Everything above is
             // already in the file, and this window has to hold the same or its next save puts
@@ -1766,6 +1786,11 @@ public sealed class MainForm : Form
 
     private void MoveCommand(int delta)
     {
+        if (ScreenMode)
+        {
+            Say("Not while a full-screen program is running");
+            return;
+        }
         IReadOnlyList<CommandBlock> blocks = _host.Core.CommandBlocks.Blocks;
         if (blocks.Count == 0)
         {
@@ -1889,7 +1914,7 @@ public sealed class MainForm : Form
         // background check for a newer version must never be able to do that.
         catch (Exception ex)
         {
-            if (!automatic)
+            if (!automatic && !IsDisposed)
             {
                 MessageBox.Show(this, ex.Message, "Could not update BlindTerm",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -1953,6 +1978,8 @@ public sealed class MainForm : Form
         }
 
         string text = _command.Text;
+        // The command being sent is the latest one again, wherever Alt+Up had got to.
+        _commandBlockIndex = -1;
         BeginLatestResponse();
         bool completedLineHasText = _completionInput.HasText;
         if (_completionInput.FinishLine())
@@ -2020,7 +2047,10 @@ public sealed class MainForm : Form
             ? AccessibleAgentCommand.Adapt(text, OpenCodeMajor)
             : text;
         _foregroundProgram.Submitted(text);
-        _news.SuppressCommandEcho(accessible);
+        // A MUD may echo nothing, so only its own prompt with the command after it is an echo.
+        _news.SuppressCommandEcho(accessible, _host.Kind == TerminalSessionKind.Remote
+            ? (_pendingLiveText ?? _live.Text).TrimEnd().Split('\n')[^1]
+            : null);
         // Only an agent CLI's composer is worth keeping the Return waiting for. A shell that
         // has merely started a child -- a nested cmd, ssh, a Python prompt -- reads whatever
         // arrives, and made every Return wait a quarter of a second for nothing.
@@ -2037,6 +2067,9 @@ public sealed class MainForm : Form
         _command.Clear();
     }
 
+    /// <summary>Answers one of BlindTerm's own commands, in lines the triggers do not read.</summary>
+    private void Answer(IReadOnlyList<string> lines) => _host.AppendExternal(lines, answer: true);
+
     /// <summary>
     /// Acts on a line typed at a MUD, which is not always the MUD's to read as it stands.
     ///
@@ -2052,23 +2085,30 @@ public sealed class MainForm : Form
         switch (MudClientCommands.Parse(text, out string pattern, out string replacement))
         {
             case MudClientCommand.DefineAlias:
+                if (_aliases.All.Count >= AppSettings.MaximumAliases && !_aliases.All.Any(alias =>
+                        string.Equals(alias.Pattern, pattern, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Answer(
+                        ["There is no room for another alias. Remove one with /unalias first."]);
+                    return;
+                }
                 _aliases.Set(pattern, replacement);
                 TrySaveSettings();
-                _host.AppendExternal([$"Alias written: {pattern} sends {replacement}"]);
+                Answer([$"Alias written: {pattern} sends {replacement}"]);
                 return;
             case MudClientCommand.RemoveAlias:
                 if (_aliases.Remove(pattern))
                 {
                     TrySaveSettings();
-                    _host.AppendExternal([$"Alias removed: {pattern}"]);
+                    Answer([$"Alias removed: {pattern}"]);
                 }
                 else
                 {
-                    _host.AppendExternal([$"There is no alias {pattern}."]);
+                    Answer([$"There is no alias {pattern}."]);
                 }
                 return;
             case MudClientCommand.ListAliases:
-                _host.AppendExternal(_aliases.All.Count == 0
+                Answer(_aliases.All.Count == 0
                     ? ["No aliases. Write one by typing /alias, a pattern, an equals sign and what to send."]
                     : [.. _aliases.All.Select(alias => $"{alias.Pattern} = {alias.Replacement}")]);
                 return;
@@ -2168,7 +2208,7 @@ public sealed class MainForm : Form
         {
             if (_settings.Triggers.Count >= AppSettings.MaximumTriggers)
             {
-                _host.AppendExternal(
+                Answer(
                     ["There is no room for another trigger. Remove one in Tools, Triggers first."]);
                 return;
             }
@@ -2182,7 +2222,7 @@ public sealed class MainForm : Form
         }
         TrySaveSettings();
         ReloadTriggers();
-        _host.AppendExternal([$"Trigger written: when a line contains {pattern}, send {send}."]);
+        Answer([$"Trigger written: when a line contains {pattern}, send {send}."]);
     }
 
     /// <summary>Takes a typed trigger away.</summary>
@@ -2193,19 +2233,19 @@ public sealed class MainForm : Form
             && string.Equals(trigger.Pattern, pattern, StringComparison.OrdinalIgnoreCase));
         if (removed == 0)
         {
-            _host.AppendExternal([$"There is no typed trigger watching for {pattern}."]);
+            Answer([$"There is no typed trigger watching for {pattern}."]);
             return;
         }
         TrySaveSettings();
         ReloadTriggers();
-        _host.AppendExternal([$"Trigger removed: {pattern}"]);
+        Answer([$"Trigger removed: {pattern}"]);
     }
 
     /// <summary>Reads back the typed triggers: what each watches for, and what it sends.</summary>
     private void ListTypedTriggers()
     {
         var typed = _settings.Triggers.Where(IsTypedTrigger).ToList();
-        _host.AppendExternal(typed.Count == 0
+        Answer(typed.Count == 0
             ? ["No typed triggers. Write one by typing /trigger, what to watch for, an equals sign and what to send."]
             : [.. typed.Select(trigger => $"{trigger.Pattern} sends {trigger.Send}")]);
     }
@@ -2217,14 +2257,14 @@ public sealed class MainForm : Form
             string.Equals(timer.Name, name, StringComparison.OrdinalIgnoreCase));
         if (!replacing && _timers.All.Count >= AppSettings.MaximumTimers)
         {
-            _host.AppendExternal(
+            Answer(
                 ["There is no room for another timer. Remove one with /untimer first."]);
             return;
         }
         _timers.Set(name, seconds, command, repeat);
-        _timerSchedule.Restart(DateTimeOffset.UtcNow);
+        _timerSchedule.Rewrite(DateTimeOffset.UtcNow);
         TrySaveSettings();
-        _host.AppendExternal([repeat
+        Answer([repeat
             ? $"Timer written: {name} sends {command} every {MudTimer.DescribeInterval(seconds)}."
             : $"Timer written: {name} sends {command} once, {MudTimer.DescribeInterval(seconds)} after it starts."]);
     }
@@ -2234,18 +2274,18 @@ public sealed class MainForm : Form
     {
         if (!_timers.Remove(name))
         {
-            _host.AppendExternal([$"There is no timer {name}."]);
+            Answer([$"There is no timer {name}."]);
             return;
         }
-        _timerSchedule.Restart(DateTimeOffset.UtcNow);
+        _timerSchedule.Rewrite(DateTimeOffset.UtcNow);
         TrySaveSettings();
-        _host.AppendExternal([$"Timer removed: {name}"]);
+        Answer([$"Timer removed: {name}"]);
     }
 
     /// <summary>Reads back the timers: when each fires, and what it sends.</summary>
     private void ListTypedTimers()
     {
-        _host.AppendExternal(_timers.All.Count == 0
+        Answer(_timers.All.Count == 0
             ? ["No timers. Write one by typing /timer, a name, an interval like 45 or 2m, an equals sign and what to send."]
             : [.. _timers.All.Select(timer => timer.Repeat
                 ? $"{timer.Name}: every {MudTimer.DescribeInterval(timer.Seconds)} sends {timer.Command}"
@@ -2311,7 +2351,7 @@ public sealed class MainForm : Form
             ? $"Session log: {_sessionLog.FilePath}"
             : "Session log: off. Alt+Shift+L starts one.");
 
-        _host.AppendExternal(lines);
+        Answer(lines);
     }
 
     /// <summary>
@@ -2449,9 +2489,7 @@ public sealed class MainForm : Form
         if (_sessionLog is not null)
         {
             _sessionLog.WriteLine($"[Log closed {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}]");
-            _sessionLog.Dispose();
-            _sessionLog = null;
-            _sessionLogItem.Checked = false;
+            CloseSessionLog();
             Say("Session log closed.");
             return;
         }
@@ -2468,6 +2506,13 @@ public sealed class MainForm : Form
         _sessionLogItem.Checked = true;
         log.WriteLine($"BlindTerm session log. Started {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}. Window: {Text}.");
         Say($"Logging this session to {Path.GetFileName(log.FilePath)}.");
+    }
+
+    private void CloseSessionLog()
+    {
+        _sessionLog?.Dispose();
+        _sessionLog = null;
+        _sessionLogItem.Checked = false;
     }
 
     /// <summary>
@@ -2570,6 +2615,7 @@ public sealed class MainForm : Form
         _shellTitle = Text;
         Text = $"{address} — BlindTerm";
         _mud.Reset();
+        _trail.Clear();
         _telnetHistory.Clear();
     }
 

@@ -16,6 +16,15 @@ earlier prototypes were something anyone could have run.
 - MUD connections: a refused option is not refused back, which could go on for ever, and broken text in a status message no longer ends BlindTerm.
 - Connecting: unticking Secure connection goes back to the plain port of the MUD you chose, the Connect button no longer names an address you have since changed, and saving a MUDVerse key fetches the list again. A certificate question at startup is no longer closed after 30 seconds.
 - Updates replace only BlindTerm's own files, so the uninstaller and your files beside a portable copy stay. They work when BlindTerm is on another drive, restart without administrator rights, start BlindTerm again when they fail, and say when other BlindTerm windows will close.
+- At a MUD, a line that ends in the command you just sent is read out. After "north", the answer "You go north" used to be silent.
+- At a MUD, Ctrl+Enter on an empty line sends the last command again, as documented. It used to send an empty line. Down Arrow no longer clears a line you are typing.
+- Typed MUD commands: writing or listing a trigger no longer sets that trigger off, writing a timer no longer repeats a "once" timer that has already fired, and an alias past the limit of 200 is refused instead of being lost.
+- When a MUD connection ends, its sounds and repeating music stop. A new connection no longer retraces the steps of the last one.
+- Leaving a full-screen program shows and reads the prompt that follows at once, and what came with it reaches the session log and the triggers.
+- Copying a command's output copies the latest command again after you send one, instead of the one you last moved to. Go to end works in a full-screen program.
+- Change Directory works in PowerShell for folders with square brackets or curly quotes in their name, and is refused in an SSH window.
+- Connect over SSH uses the Port box when the address is written as user@host.
+- BlindTerm says so when a session log stops because its file cannot be written.
 - Programs with a dot in their name, such as python3.12, are found. Quotes in a command given to BlindTerm at startup are kept. The version of an agent installed as a .cmd file is read correctly when Command Prompt has an AutoRun command.
 
 ## v0.7.38 - 2026-12-19

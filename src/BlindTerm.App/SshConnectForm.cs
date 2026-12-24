@@ -118,27 +118,33 @@ internal sealed class SshConnectForm : Form
         panel.Controls.Add(control, 1, row);
     }
 
+    /// <summary>
+    /// Where the three boxes lead. What is written in the destination wins over the box for
+    /// it, and what is not written there comes from the box.
+    /// </summary>
+    internal static SshTarget Destination(string typed, int port, string username)
+    {
+        bool fullDestination = typed.Contains('@') || typed.Contains("://", StringComparison.Ordinal)
+                               || typed.StartsWith('[') || typed.Count(character => character == ':') == 1;
+        if (!fullDestination || !SshTarget.TryParse(typed, out SshTarget? parsed) || parsed is null)
+            return new SshTarget(typed, port, username);
+
+        string address = typed[(typed.LastIndexOf('@') + 1)..];
+        bool portWritten = typed.Contains("://", StringComparison.Ordinal)
+                           || address.Contains("]:", StringComparison.Ordinal)
+                           || address.Count(character => character == ':') == 1;
+        return new SshTarget(parsed.Host, portWritten ? parsed.Port : port,
+            parsed.Username.Length > 0 ? parsed.Username : username);
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (DialogResult == DialogResult.OK)
         {
             string typed = _host.Text.Trim();
-            bool fullDestination = typed.Contains('@') || typed.Contains("://", StringComparison.Ordinal)
-                                   || typed.StartsWith('[') || typed.Count(character => character == ':') == 1;
             try
             {
-                if (fullDestination && SshTarget.TryParse(typed, out SshTarget? parsed)
-                                    && parsed is not null)
-                {
-                    string username = parsed.Username.Length > 0
-                        ? parsed.Username
-                        : _username.Text.Trim();
-                    Target = new SshTarget(parsed.Host, parsed.Port, username);
-                }
-                else
-                {
-                    Target = new SshTarget(typed, (int)_port.Value, _username.Text.Trim());
-                }
+                Target = Destination(typed, (int)_port.Value, _username.Text.Trim());
             }
             catch (ArgumentException ex)
             {

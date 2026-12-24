@@ -143,7 +143,7 @@ public sealed class TriggerEngine
     public TriggerOutcome Run(TerminalUpdate update, TriggerWhere session)
     {
         ArgumentNullException.ThrowIfNull(update);
-        if (!Enabled || _triggers.Count == 0
+        if (!Enabled || _triggers.Count == 0 || update.Answer
             || update.NewLines.Count == 0 && update.Edits.Count == 0)
             return new TriggerOutcome();
 

@@ -43,7 +43,7 @@ public sealed record SshTarget
         if (string.IsNullOrWhiteSpace(text)) return false;
 
         string value = text.Trim();
-        if (value.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase)) value = value[6..];
+        if (value.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase)) value = value[6..].TrimEnd('/');
 
         string username = string.Empty;
         int at = value.LastIndexOf('@');

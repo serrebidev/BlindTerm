@@ -495,7 +495,7 @@ internal sealed class MudBrowserForm : Form
         }
         catch (MudDirectoryException ex)
         {
-            if (IsDisposed || Disposing) return;
+            if (IsDisposed || Disposing || !ReferenceEquals(_running, running)) return;
             _status.Text = ex.Message;
             MessageBox.Show(this, ex.Message, "Could not read the directory",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -513,7 +513,7 @@ internal sealed class MudBrowserForm : Form
             // the window thread, which ends the program. The directory's own failures are
             // handled above; this is for everything else a hand-typed directory address can
             // make a request do, which must not take the terminal down with it.
-            if (IsDisposed || Disposing) return;
+            if (IsDisposed || Disposing || !ReferenceEquals(_running, running)) return;
             _status.Text = "Could not read the directory: " + ex.Message;
             Announce(_status.Text);
         }

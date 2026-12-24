@@ -16,7 +16,8 @@ public sealed class TerminalNews
     private Vt.OpenCodeMiniOverlay? _openCodeOverlay;
 
     /// <summary>Suppresses the shell's one-line echo of a command already spoken while typing.</summary>
-    public void SuppressCommandEcho(string command) => _lines.SuppressCommandEcho(command);
+    public void SuppressCommandEcho(string command, string? prompt = null)
+        => _lines.SuppressCommandEcho(command, prompt);
 
     /// <summary>
     /// Forgets what has been said about which line. The screen has been wiped or handed to a

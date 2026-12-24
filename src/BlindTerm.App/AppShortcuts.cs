@@ -96,6 +96,9 @@ internal static class AppShortcuts
     /// receive a pasted path any way other than through this box, and handing Ctrl+V to the
     /// program would take away the only way to put one there. Alt+C sends the interrupt when
     /// Ctrl+C is wanted for something else.
+    ///
+    /// Return is another: the line it finishes is in this box, so a program handed the key
+    /// alone would be sent an empty line and the text would stay behind.
     /// </summary>
     public static bool ShouldPassControlChord(Keys keyData, bool foregroundProgramActive,
         bool terminalInputFocused)
@@ -103,7 +106,7 @@ internal static class AppShortcuts
             && terminalInputFocused
             && (keyData & Keys.Control) == Keys.Control
             && (keyData & Keys.Alt) != Keys.Alt
-            && (keyData & Keys.KeyCode) != Keys.V;
+            && (keyData & Keys.KeyCode) is not (Keys.V or Keys.Enter);
 
     /// <summary>
     /// An unmodified Tab in the terminal's input asks whatever is reading the line to

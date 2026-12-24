@@ -182,7 +182,9 @@ public sealed class MciSoundOutput : ISoundOutput
         try
         {
             _cache ??= Directory.CreateDirectory(
-                Path.Combine(Path.GetTempPath(), "BT" + Environment.ProcessId.ToString("x"))).FullName;
+                // Its own folder, because it is deleted with this: another of these may still
+                // be playing from the copies it made.
+                Path.Combine(Path.GetTempPath(), Alias(Interlocked.Increment(ref _next)))).FullName;
 
             // Named for the path it came from, so two sounds with the same file name in
             // different folders do not become one. Cast rather than made absolute: a

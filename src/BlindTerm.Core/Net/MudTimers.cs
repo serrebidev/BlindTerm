@@ -131,6 +131,7 @@ public sealed class MudTimerBook
 /// rather than leaving some timers standing part-way through an interval nobody can see.
 /// Restarting on a change is the honest behaviour for something with no display: the
 /// alternative is timers firing at moments worked out from edits the player has forgotten.
+/// A one-shot that has already fired stays fired until the next connection.
 ///
 /// A repeating timer that falls behind -- the machine slept, the window was busy -- fires
 /// once and counts its next interval from now. The commands it missed are not owed: a
@@ -160,6 +161,17 @@ public sealed class MudTimerSchedule
         _due.Clear();
         foreach (MudTimer timer in _book.All)
             _due.Add(new Due { Timer = timer, Next = now.AddSeconds(timer.Seconds) });
+    }
+
+    /// <summary>
+    /// Takes up a changed book in the same session: every countdown starts again, and a
+    /// one-shot that has already fired does not fire a second time.
+    /// </summary>
+    public void Rewrite(DateTimeOffset now)
+    {
+        var spent = _due.Where(due => due.Spent).Select(due => due.Timer).ToHashSet();
+        Restart(now);
+        foreach (Due due in _due) due.Spent = spent.Contains(due.Timer);
     }
 
     /// <summary>

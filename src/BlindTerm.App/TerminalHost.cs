@@ -556,7 +556,8 @@ public sealed class TerminalHost : IDisposable
     /// the user is reading.
     /// </summary>
     /// <param name="quiet">Whether the lines go in without being announced.</param>
-    public void AppendExternal(IReadOnlyList<string> lines, bool quiet = false)
+    /// <param name="answer">See <see cref="TerminalUpdate.Answer"/>.</param>
+    public void AppendExternal(IReadOnlyList<string> lines, bool quiet = false, bool answer = false)
     {
         if (lines.Count == 0) return;
 
@@ -564,7 +565,7 @@ public sealed class TerminalHost : IDisposable
         // in between is posted first, and the window is told about the two in the wrong order.
         lock (_gate)
         {
-            TerminalUpdate update = _core.AppendExternal(lines, quiet);
+            TerminalUpdate update = _core.AppendExternal(lines, quiet, answer);
             Post(() => Updated?.Invoke(update));
         }
     }

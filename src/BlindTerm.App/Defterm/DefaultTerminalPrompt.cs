@@ -21,7 +21,7 @@ internal static class DefaultTerminalPrompt
     private const string Body =
         "Windows can open BlindTerm whenever a command-line program needs a terminal, " +
         "instead of opening Windows Terminal or the console host. You can change this " +
-        "later from the Terminal menu.";
+        "later from the Tools menu.";
 
     /// <summary>
     /// Whether there is anything worth asking. Already being the default, or being on a

@@ -58,6 +58,8 @@ internal sealed class CommandHistory
         if (untouched) return Step(delta);
 
         EndSearch();
+        // Typed text has nothing newer below it, and the empty line there would replace it.
+        if (currentText.Length > 0 && delta > 0 && _index == _lines.Count) return null;
         if (currentText.Length == 0 || delta >= 0) return Step(delta);
 
         if (_lines.Count == 0) return null;

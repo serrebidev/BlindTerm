@@ -775,7 +775,8 @@ public class AuditFixTests
 
     [Theory]
     [InlineData("cmd", @"D:\My files", @"cd /d ""D:\My files""")]
-    [InlineData("pwsh", @"D:\Bob's", "cd 'D:\\Bob''s'")]
+    [InlineData("pwsh", @"D:\Bob's", "Set-Location -LiteralPath 'D:\\Bob''s'")]
+    [InlineData("powershell", "D:\\Bob\u2019s [1]", "Set-Location -LiteralPath 'D:\\Bob\u2019\u2019s [1]'")]
     [InlineData(null, "/srv", "cd '/srv'")]
     public void AFolderIsChangedToInTheShellsOwnWords(string? shell, string path, string line)
         => Assert.Equal(line, BlindTerm.App.MainForm.ChangeDirectoryLine(shell, path));
@@ -837,6 +838,83 @@ public class AuditFixTests
     {
         Assert.Null(new MudStatus().News(Gmcp("""Room.Info {"name":"\ud800"}""")));
         Assert.False(GmcpMediaRequest.TryParse(Gmcp("""Client.Media.Play {"name":"\ud800"}"""), out _));
+    }
+
+    [Theory]
+    [InlineData(">", "You go north", true)]
+    [InlineData(">", "Obvious exits: north", true)]
+    [InlineData(">", "> north", false)]
+    [InlineData("", "north", false)]
+    public void AMudsAnswerIsNotTakenForAnEcho(string prompt, string line, bool spoken)
+    {
+        var news = new BlindTerm.Core.Speech.LineNews();
+        news.SuppressCommandEcho("north", prompt);
+        var update = new TerminalUpdate();
+        update.NewLines.Add(line);
+
+        Assert.Equal(spoken ? [line] : Array.Empty<string>(), news.News(update));
+    }
+
+    [Fact]
+    public void ATimerThatHasFiredOnceDoesNotFireAgainWhenAnotherIsWritten()
+    {
+        DateTimeOffset start = DateTimeOffset.UnixEpoch;
+        var book = new MudTimerBook([]);
+        book.Set("greet", 10, "say hello", false);
+        var schedule = new MudTimerSchedule(book);
+        schedule.Restart(start);
+        Assert.Equal(["say hello"], schedule.CollectDue(start.AddSeconds(10)));
+
+        book.Set("sip", 5, "drink", true);
+        schedule.Rewrite(start.AddSeconds(20));
+        Assert.Equal(["drink"], schedule.CollectDue(start.AddSeconds(60)));
+
+        // Written again, it is a new timer.
+        book.Set("greet", 10, "say hello", false);
+        schedule.Rewrite(start.AddSeconds(60));
+        Assert.Contains("say hello", schedule.CollectDue(start.AddSeconds(90)));
+    }
+
+    [Fact]
+    public void ATriggerDoesNotReadTheAnswerThatNamesIt()
+    {
+        var engine = new TriggerEngine();
+        engine.Load([new Trigger { Pattern = "hungry", Send = "eat bread" }]);
+        var core = new TerminalCore(80, 25);
+
+        Assert.Empty(engine.Run(core.AppendExternal(["hungry sends eat bread"], answer: true), TriggerWhere.Mud).Sends);
+        Assert.Equal(["eat bread"], engine.Run(core.AppendExternal(["You are hungry"]), TriggerWhere.Mud).Sends);
+    }
+
+    [Theory]
+    [InlineData(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Enter)]
+    [InlineData(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Shift | System.Windows.Forms.Keys.Enter)]
+    public void ControlEnterStaysWithTheCommandLine(System.Windows.Forms.Keys keys)
+        => Assert.False(BlindTerm.App.AppShortcuts.ShouldPassControlChord(keys,
+            foregroundProgramActive: true, terminalInputFocused: true));
+
+    [Fact]
+    public void DownDoesNotWipeALineBeingTyped()
+    {
+        var history = new BlindTerm.App.CommandHistory();
+        history.Remember("look");
+
+        Assert.Null(history.Step(1, "say hel"));
+        Assert.Equal("look", history.Step(-1, string.Empty));
+        Assert.Equal(string.Empty, history.Step(1, "look"));
+    }
+
+    [Theory]
+    [InlineData("bob@example.com", "example.com", 2222, "bob")]
+    [InlineData("bob@example.com:23", "example.com", 23, "bob")]
+    [InlineData("ssh://example.com/", "example.com", 22, "ann")]
+    [InlineData("example.com", "example.com", 2222, "ann")]
+    [InlineData("example.com:23", "example.com", 23, "ann")]
+    public void ThePortBoxIsUsedUnlessAPortIsWritten(string typed, string host, int port, string user)
+    {
+        SshTarget target = BlindTerm.App.SshConnectForm.Destination(typed, 2222, "ann");
+
+        Assert.Equal((host, port, user), (target.Host, target.Port, target.Username));
     }
 
     private static GmcpMessage Gmcp(string text)
