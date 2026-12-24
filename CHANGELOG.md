@@ -4,6 +4,12 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.40 - 2026-12-24
+
+- Browse for MUDs: the website button works for listings whose address was written wrongly, such as "http://https://..." or one without "http://". When a listing has no usable website, the button opens the directory's own page for the game.
+- Browse for MUDs: a listing can only open a web page. A file or program named in a listing's website field used to be handed to Windows to open.
+- Browse for MUDs: a listing whose host is a single word, such as City of Ages at "Formsmatter", is no longer offered as something to connect to.
+
 ## v0.7.39 - 2026-12-24
 
 - Enter on an empty line at a MUD is sent, so "Press Return to continue" works. It used to send nothing.

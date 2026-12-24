@@ -328,7 +328,7 @@ public static partial class MudMerge
     ///
     /// Four parsers write into this one shape and each reads a different kind of page, so what
     /// arrives is a name ending in a space, a blurb with the source's line endings still in
-    /// it, a website address with two spaces after it. None of that is visible in the page it
+    /// it. None of that is visible in the page it
     /// came from and all of it is heard: the arrow keys speak the name, so "NuclearWarMud "
     /// is announced with a pause on the end that the reader has to work out is not part of
     /// anything; a blurb with a newline in it is read as one line whatever it does, but a
@@ -338,28 +338,11 @@ public static partial class MudMerge
     {
         Name = (game.Name ?? string.Empty).Trim(),
         Intro = OneLine(game.Intro),
-        Website = Address(game.Website),
     };
 
     /// <summary>One line, because one line is what a list has room to read.</summary>
     private static string OneLine(string? text)
         => string.IsNullOrEmpty(text) ? string.Empty : Whitespace().Replace(text, " ").Trim();
-
-    /// <summary>
-    /// A website address, with anything the site wrote after its own field removed.
-    ///
-    /// "http://mud.hexonyx.com (Needs updating)" is a directory annotating itself in the place
-    /// a reader is going to be asked to open, and no address contains a space -- so what comes
-    /// before the first one is the address and the rest never was part of it. Offering the
-    /// whole line as a link fails at the far end, which for somebody who cannot see what they
-    /// pasted is a dead end with no way to tell it from a site that has gone.
-    /// </summary>
-    private static string Address(string? website)
-    {
-        string trimmed = OneLine(website);
-        int space = trimmed.IndexOf(' ');
-        return space < 0 ? trimmed : trimmed[..space];
-    }
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();

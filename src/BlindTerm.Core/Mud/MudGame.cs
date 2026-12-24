@@ -98,16 +98,21 @@ public sealed record MudGame
     public int MonthlyVotes { get; init; }
     public int? Rank { get; init; }
 
-    public string Website { get; init; } = string.Empty;
+    /// <summary>
+    /// The game's own site. This and the two pages below are opened through Windows, so only a
+    /// web address is ever kept: anybody can fill in a directory's form, and a path to a
+    /// program in that field would be run.
+    /// </summary>
+    public string Website { get; init => field = WebAddress(value); } = string.Empty;
 
     /// <summary>The directory's own page for this game.</summary>
-    public string ListingUrl { get; init; } = string.Empty;
+    public string ListingUrl { get; init => field = WebAddress(value); } = string.Empty;
 
     /// <summary>Where the activity figures came from, when that is not <see cref="Source"/>.</summary>
     public string StatisticsSource { get; init; } = string.Empty;
 
     /// <summary>That source's page for this game.</summary>
-    public string StatisticsUrl { get; init; } = string.Empty;
+    public string StatisticsUrl { get; init => field = WebAddress(value); } = string.Empty;
 
     public DateTimeOffset? Updated { get; init; }
 
@@ -131,12 +136,16 @@ public sealed record MudGame
     /// -- and nothing else would have noticed: the host is not empty, so it was published, and
     /// offered in the browser, and dialling it can only fail with a name that does not resolve.
     /// A host name is one word, so a space in it means this is not one.
+    ///
+    /// And a public host has a dot in it, or colons when it is an IPv6 number. MUDVerse lists
+    /// one game at "Formsmatter", which no name server can answer for.
     /// </remarks>
     [JsonIgnore]
     public bool CanConnect
         => !string.IsNullOrEmpty(Host)
            && Port is >= 1 and <= 65535
-           && !Host.Any(char.IsWhiteSpace);
+           && !Host.Any(char.IsWhiteSpace)
+           && (Host.Contains('.') || Host.Contains(':'));
 
     /// <summary>
     /// Whether anything has reached this host lately.
@@ -321,9 +330,32 @@ public sealed record MudGame
         GameType = GameType ?? string.Empty,
         Roleplaying = Roleplaying ?? string.Empty,
         Codebase = Codebase ?? string.Empty,
-        Website = Website ?? string.Empty,
-        ListingUrl = ListingUrl ?? string.Empty,
         StatisticsSource = StatisticsSource ?? string.Empty,
-        StatisticsUrl = StatisticsUrl ?? string.Empty,
     };
+
+    /// <summary>
+    /// The web address in what a directory wrote, or nothing when there is none.
+    ///
+    /// "http://mud.hexonyx.com (Needs updating)" is a directory annotating itself in the place
+    /// a reader is going to be asked to open, and no address contains a space -- so what comes
+    /// before the first one is the address and the rest never was part of it. The Mud Connector
+    /// puts "http://" before addresses that already have one, and some listings have none.
+    /// </summary>
+    private static string WebAddress(string? written)
+    {
+        string url = (written ?? string.Empty)
+            .Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        if (IsWeb(url) && IsWeb(url[(url.IndexOf("://", StringComparison.Ordinal) + 3)..]))
+            url = url[(url.IndexOf("://", StringComparison.Ordinal) + 3)..];
+
+        bool complete = IsWeb(url);
+        if (!complete) url = "http://" + url;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed) || parsed.Host.Length == 0) return string.Empty;
+        // Without a scheme it has to look like a site: "none", "C:\x.exe" and "mailto:" do not.
+        return complete || (parsed.Host.Contains('.') && parsed.UserInfo.Length == 0) ? url : string.Empty;
+    }
+
+    private static bool IsWeb(string url)
+        => url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+           || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 }

@@ -88,11 +88,11 @@ public class MudDirectoryTests
     {
         var handler = new Stub("""
         { "data": [
-            { "id": 1, "name": "Quiet", "connection": { "host": "a", "port": 1 },
+            { "id": 1, "name": "Quiet", "connection": { "host": "a.example", "port": 1 },
               "status": { "latest_players": 2, "confirmed_online": true } },
-            { "id": 2, "name": "Busy", "connection": { "host": "b", "port": 2 },
+            { "id": 2, "name": "Busy", "connection": { "host": "b.example", "port": 2 },
               "status": { "latest_players": 90, "confirmed_online": true } },
-            { "id": 3, "name": "Unknown", "connection": { "host": "c", "port": 3 }, "status": {} }
+            { "id": 3, "name": "Unknown", "connection": { "host": "c.example", "port": 3 }, "status": {} }
         ], "meta": { "total": 3 } }
         """);
         using var directory = new MudVerseDirectory("key", http: new HttpClient(handler));
@@ -113,9 +113,9 @@ public class MudDirectoryTests
     {
         var handler = new Stub("""
         { "data": [
-            { "id": 1, "name": "One", "connection": { "host": "a", "port": 1 }, "status": { "latest_players": 9 } },
-            { "id": 2, "name": "Two", "connection": { "host": "b", "port": 2 }, "status": { "latest_players": 8 } },
-            { "id": 3, "name": "Three", "connection": { "host": "c", "port": 3 }, "status": { "latest_players": 7 } }
+            { "id": 1, "name": "One", "connection": { "host": "a.example", "port": 1 }, "status": { "latest_players": 9 } },
+            { "id": 2, "name": "Two", "connection": { "host": "b.example", "port": 2 }, "status": { "latest_players": 8 } },
+            { "id": 3, "name": "Three", "connection": { "host": "c.example", "port": 3 }, "status": { "latest_players": 7 } }
         ], "meta": { "total": 3 } }
         """);
         using var directory = new MudVerseDirectory("key", http: new HttpClient(handler));

@@ -597,6 +597,33 @@ public class AuditFixTests
         Assert.True(Game("Fine", "mud.example.com", 23, null).CanConnect);
         // An address made of numbers is still an address.
         Assert.True(Game("By number", "216.136.9.8", 1260, null).CanConnect);
+        Assert.True(Game("By long number", "2001:db8::1", 1260, null).CanConnect);
+        // One word with no dot is not a host anybody outside that network can reach.
+        Assert.False(Game("City of Ages", "Formsmatter", 23, null).CanConnect);
+    }
+
+    [Theory]
+    [InlineData("http://https://dreamchasers.example/Main_Page", "https://dreamchasers.example/Main_Page")]
+    [InlineData("www.abandonedrealms.example", "http://www.abandonedrealms.example")]
+    [InlineData("https://web.archive.example/web/http://old.example/", "https://web.archive.example/web/http://old.example/")]
+    [InlineData("https://", "")]
+    [InlineData("none", "")]
+    [InlineData("mailto:admin@mud.example", "")]
+    [InlineData("file:///C:/Windows/System32/calc.exe", "")]
+    [InlineData(@"C:\Windows\System32\calc.exe", "")]
+    [InlineData("calc.exe", "http://calc.exe")]
+    [InlineData(null, "")]
+    public void OnlyAWebAddressIsKeptToBeOpened(string? written, string kept)
+    {
+        MudGame game = Game("Listed", "mud.example.com", 23, null) with
+        {
+            Website = written!,
+            ListingUrl = written!,
+            StatisticsUrl = written!,
+        };
+        Assert.Equal(kept, game.Website);
+        Assert.Equal(kept, game.ListingUrl);
+        Assert.Equal(kept, game.StatisticsUrl);
     }
 
     [Fact]
