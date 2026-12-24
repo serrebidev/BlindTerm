@@ -813,7 +813,7 @@ public class AuditFixTests
     [Fact]
     public void WhatIsTypedIntoAnAliasIsNotFilledInAgain()
     {
-        var book = new MudAliasBook();
+        var book = new MudAliasBook([]);
         book.Set("say *", "emote $*");
         book.Set("pay *", "$1 $12 $3");
 
