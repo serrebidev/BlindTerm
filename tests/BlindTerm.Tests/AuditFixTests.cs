@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using BlindTerm.Core;
@@ -761,6 +762,288 @@ public class AuditFixTests
             response.Headers.ETag = new EntityTagHeaderValue(tag);
             return Task.FromResult(response);
         }
+    }
+
+    // ---- The second pass ----
+
+    [Theory]
+    [InlineData("", new[] { "" })]
+    [InlineData("   ", new[] { "" })]
+    [InlineData("n; e;;look", new[] { "n", "e", "look" })]
+    public void AnEmptyLineAtAMudIsStillSent(string line, string[] sent)
+        => Assert.Equal(sent, BlindTerm.App.MainForm.MudCommands(line));
+
+    [Theory]
+    [InlineData("cmd", @"D:\My files", @"cd /d ""D:\My files""")]
+    [InlineData("pwsh", @"D:\Bob's", "cd 'D:\\Bob''s'")]
+    [InlineData(null, "/srv", "cd '/srv'")]
+    public void AFolderIsChangedToInTheShellsOwnWords(string? shell, string path, string line)
+        => Assert.Equal(line, BlindTerm.App.MainForm.ChangeDirectoryLine(shell, path));
+
+    [Theory]
+    [InlineData(new[] { "wsl ~ -d Debian" }, "wsl ~ -d Debian")]
+    [InlineData(new[] { @"C:\Program Files\x.exe", "-a", "b c" }, @"""C:\Program Files\x.exe"" -a ""b c""")]
+    public void AStartupCommandKeepsItsQuotes(string[] arguments, string line)
+        => Assert.Equal(line, BlindTerm.App.Program.CommandLineFrom(arguments));
+
+    [Theory]
+    [InlineData(0, "one")]
+    [InlineData(3, "one")]
+    [InlineData(5, "")]
+    [InlineData(7, "three")]
+    [InlineData(99, "three")]
+    public void TheCaretsLineIsFoundInTheText(int offset, string line)
+        => Assert.Equal(line, BlindTerm.App.TextBoxScroll.LineAt("one\r\n\r\nthree", offset));
+
+    [Fact]
+    public void AnEmojiTypedAsTwoHalvesIsSentWhole()
+    {
+        var typed = new BlindTerm.App.TypedCharacters();
+
+        Assert.Empty(typed.Encode('\ud83d'));
+        Assert.Equal("\U0001F600", Encoding.UTF8.GetString(typed.Encode('\ude00')));
+        Assert.Equal("a", Encoding.UTF8.GetString(typed.Encode('a')));
+    }
+
+    [Fact]
+    public void APasteCannotEndItselfEarly()
+        => Assert.Equal("\x1b[200~a[201~\rb\x1b[201~",
+            Encoding.UTF8.GetString(BlindTerm.App.KeyTranslator.Paste("a\x1b[201~\r\nb", bracketedPaste: true)));
+
+    [Fact]
+    public void WhatIsTypedIntoAnAliasIsNotFilledInAgain()
+    {
+        var book = new MudAliasBook();
+        book.Set("say *", "emote $*");
+        book.Set("pay *", "$1 $12 $3");
+
+        Assert.True(book.TryExpand("say it costs $1", out string said));
+        Assert.Equal("emote it costs $1", said);
+        Assert.True(book.TryExpand("pay bob", out string paid));
+        Assert.Equal("bob bob2 $3", paid);
+    }
+
+    [Fact]
+    public void SomebodyEnteringARoomIsNotANewRoom()
+    {
+        var status = new MudStatus();
+
+        Assert.Null(status.News(Gmcp("""Room.AddPlayer {"name":"Bob","fullname":"Bob the Brave"}""")));
+        Assert.NotNull(status.News(Gmcp("""Room.Info {"name":"The Vault","Exits":{"north":1}}""")));
+    }
+
+    [Fact]
+    public void HalfACharacterFromAServerEndsNothing()
+    {
+        Assert.Null(new MudStatus().News(Gmcp("""Room.Info {"name":"\ud800"}""")));
+        Assert.False(GmcpMediaRequest.TryParse(Gmcp("""Client.Media.Play {"name":"\ud800"}"""), out _));
+    }
+
+    private static GmcpMessage Gmcp(string text)
+    {
+        Assert.True(GmcpMessage.TryParse(text, out GmcpMessage? message));
+        return message!;
+    }
+
+    [Fact]
+    public void RefusingAnOptionThatWasNeverOnIsNotAnswered()
+    {
+        const byte Iac = 255, Dont = 254, Wont = 252, Compress = 86;
+        var reply = new List<byte>();
+
+        new TelnetProtocol("BLINDTERM").Receive(
+            [Iac, Dont, Compress, Iac, Wont, Compress], new byte[16], reply);
+
+        Assert.Empty(reply);
+    }
+
+    [Fact]
+    public void ASecondServerReportReplacesTheFirst()
+    {
+        byte[] report = [255, 250, 70, 1, .. "PLAYERS"u8, 2, .. "5"u8, 255, 240];
+        var protocol = new TelnetProtocol("BLINDTERM");
+        var text = new byte[64];
+
+        protocol.Receive(report, text, []);
+        protocol.Receive(report, text, []);
+
+        Assert.Equal("5", protocol.ServerStatus["PLAYERS"]);
+    }
+
+    [Fact]
+    public void AWithheldOpeningIsKnownToBeWithheld()
+    {
+        var filter = new TelnetAccessibilityFilter("coremud.org", 4000);
+        Assert.False(filter.IsHolding);
+
+        filter.Process("A new opening"u8);
+        Assert.True(filter.IsHolding);
+
+        filter.Flush();
+        Assert.False(filter.IsHolding);
+    }
+
+    [Fact]
+    public void HalfACharacterDoesNotSilenceTheLineItIsIn()
+        => Assert.Equal("<speak>ab\U0001F600</speak>",
+            BlindTerm.Core.Speech.NvdaScreenReader.Ssml("a\ud800b\uffff\U0001F600"));
+
+    [Fact]
+    public void ASoundAskedForAgainWhileItIsComingIsStillComing()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "blindterm-sounds-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        using var answer = new ManualResetEventSlim();
+        try
+        {
+            using var downloads = new SoundDownloader(new SoundLibrary(folder), new HttpClient(new SlowHandler(answer)));
+            MspTrigger trigger = Trigger("hit.wav") with { Url = "https://mud.example/sounds" };
+
+            Assert.True(downloads.Fetch(trigger).Pending);
+            Assert.True(downloads.Fetch(trigger).Pending);
+
+            answer.Set();
+            Assert.True(SpinWait.SpinUntil(() => !downloads.Fetch(trigger).Pending, TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            answer.Set();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private sealed class SlowHandler(ManualResetEventSlim answer) : HttpMessageHandler
+    {
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            answer.Wait(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task ADownloadWithTheWrongHashLeavesNothingBehind()
+    {
+        string asset = $"BlindTerm-{Guid.NewGuid():N}.zip";
+        using var http = new HttpClient(new FileHandler());
+        using var updates = new UpdateClient(http);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => updates.DownloadAsync(new UpdateManifest
+        {
+            Version = "9.9.9",
+            Asset = asset,
+            DownloadUrl = "https://example.test/" + asset,
+            Sha256 = new string('a', 64),
+        }));
+
+        Assert.DoesNotContain(Directory.GetDirectories(Path.GetTempPath(), "BlindTerm-update-*"),
+            folder => File.Exists(Path.Combine(folder, asset)));
+    }
+
+    private sealed class FileHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new ByteArrayContent([1, 2, 3]),
+            });
+    }
+
+    [Fact]
+    public void AnUpdateLeavesWhatItDoesNotBring()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "blindterm-update-test-" + Guid.NewGuid().ToString("N"));
+        string install = Path.Combine(root, "install"), source = Path.Combine(root, "source");
+        Directory.CreateDirectory(Path.Combine(install, "docs"));
+        Directory.CreateDirectory(Path.Combine(source, "docs"));
+        try
+        {
+            File.WriteAllText(Path.Combine(install, "BlindTerm.App.exe"), "old");
+            File.WriteAllText(Path.Combine(install, "unins000.exe"), "uninstaller");
+            File.WriteAllText(Path.Combine(install, "docs", "old.txt"), "old");
+            File.WriteAllText(Path.Combine(source, "BlindTerm.App.exe"), "new");
+            File.WriteAllText(Path.Combine(source, "docs", "new.txt"), "new");
+
+            UpdateApplier.ReplaceContents(install, source, "BlindTerm.App.exe");
+
+            Assert.Equal("new", File.ReadAllText(Path.Combine(install, "BlindTerm.App.exe")));
+            Assert.Equal("uninstaller", File.ReadAllText(Path.Combine(install, "unins000.exe")));
+            Assert.Equal(["new.txt"], Directory.GetFiles(Path.Combine(install, "docs")).Select(Path.GetFileName));
+            Assert.Equal(2, Directory.GetDirectories(root).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnUpdateThatFailsHalfwayIsPutBack()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "blindterm-update-test-" + Guid.NewGuid().ToString("N"));
+        string install = Path.Combine(root, "install"), source = Path.Combine(root, "source");
+        Directory.CreateDirectory(install);
+        Directory.CreateDirectory(source);
+        try
+        {
+            foreach (string name in new[] { "a.dll", "z.dll" })
+            {
+                File.WriteAllText(Path.Combine(install, name), "old");
+                File.WriteAllText(Path.Combine(source, name), "new");
+            }
+            using (File.Open(Path.Combine(install, "z.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.ThrowsAny<Exception>(() => UpdateApplier.ReplaceContents(install, source, "a.dll"));
+
+            Assert.Equal("old", File.ReadAllText(Path.Combine(install, "a.dll")));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(install, "z.dll")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void EnterInTheTriggerListIsTheListsOwn()
+        => OnAWindowThread(() =>
+        {
+            using var form = new BlindTerm.App.TriggersForm([new Trigger { Pattern = "dragon", Beep = true }], active: true);
+            var list = (Control)typeof(BlindTerm.App.TriggersForm)
+                .GetField("_list", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+            var key = new PreviewKeyDownEventArgs(Keys.Enter);
+            typeof(Control).GetMethod("OnPreviewKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(list, [key]);
+
+            Assert.True(key.IsInputKey);
+        });
+
+    [Fact]
+    public void UntickingEncryptionGoesBackToThePlainPort()
+        => OnAWindowThread(() =>
+        {
+            using var form = new BlindTerm.App.TelnetConnectForm(new AppSettings());
+            T Field<T>(string name) => (T)typeof(BlindTerm.App.TelnetConnectForm)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+
+            form.Fill(Game("Tls", host: "mud.example", port: 4000, tlsPort: 4022));
+            Assert.Equal(4022, Field<NumericUpDown>("_port").Value);
+            Assert.NotEqual("Connect", Field<Button>("_connect").AccessibleName);
+
+            Field<CheckBox>("_secure").Checked = false;
+            Assert.Equal(4000, Field<NumericUpDown>("_port").Value);
+            Assert.Equal("Connect", Field<Button>("_connect").AccessibleName);
+        });
+
+    private static void OnAWindowThread(Action body)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { body(); }
+            catch (Exception ex) { failure = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null) throw new Xunit.Sdk.XunitException(failure.ToString());
     }
 
     private static MudGame Game(string name, string host, int port, int? tlsPort) => new()

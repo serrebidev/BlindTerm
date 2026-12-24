@@ -97,9 +97,16 @@ internal static class KeyTranslator
     /// ends, so it can tell pasted text from typing. vim uses it to switch auto-indent off for
     /// a pasted block, and without the markers a whole block pasted at once is re-indented line
     /// by line into nonsense. When no program asked for it, the raw text is what it expects.
+    ///
+    /// The clipboard ends its lines with two characters and the Enter key sends one. Pasted as
+    /// they are, the second is a Ctrl+J at the end of every line, which nano takes as Justify
+    /// and a shell as another, empty command. An escape character is dropped from a bracketed
+    /// paste, because one could spell the end marker and have the rest read as typing.
     /// </summary>
     public static byte[] Paste(string text, bool bracketedPaste)
     {
+        text = text.Replace("\r\n", "\r").Replace('\n', '\r');
+        if (bracketedPaste) text = text.Replace("\x1b", string.Empty);
         var body = Encoding.UTF8.GetBytes(text);
         if (!bracketedPaste) return body;
 

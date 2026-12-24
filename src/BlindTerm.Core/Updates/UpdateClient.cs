@@ -120,8 +120,22 @@ public sealed class UpdateClient : IDisposable
 
         string root = Path.Combine(Path.GetTempPath(), "BlindTerm-update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        string archive = Path.Combine(root, asset);
+        try
+        {
+            return await DownloadToAsync(Path.Combine(root, asset), source, manifest.Sha256.Trim(),
+                progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // By now nothing has the file open, whichever way the download failed.
+            TryDelete(root);
+            throw;
+        }
+    }
 
+    private async Task<string> DownloadToAsync(string archive, Uri source, string expected,
+        IProgress<long>? progress, CancellationToken cancellationToken)
+    {
         using var response = await _http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead,
             cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -142,11 +156,8 @@ public sealed class UpdateClient : IDisposable
         await using var downloaded = File.OpenRead(archive);
         string actual = Convert.ToHexString(await SHA256.HashDataAsync(downloaded, cancellationToken))
             .ToLowerInvariant();
-        if (!HashMatches(actual, manifest.Sha256.Trim()))
-        {
-            TryDelete(root);
-            throw new InvalidDataException($"The update hash does not match. Expected {manifest.Sha256}, got {actual}.");
-        }
+        if (!HashMatches(actual, expected))
+            throw new InvalidDataException($"The update hash does not match. Expected {expected}, got {actual}.");
         return archive;
     }
 
@@ -170,6 +181,12 @@ public sealed class UpdateClient : IDisposable
             ?? throw new InvalidOperationException("The current executable path is unavailable.");
         string installedHelper = Path.Combine(Path.GetDirectoryName(current) ?? AppContext.BaseDirectory, "BlindTerm.Update.exe");
         if (!File.Exists(installedHelper)) throw new FileNotFoundException("The update worker is not installed.", installedHelper);
+        // A worker cannot delete the file it is running from, so the last one is cleared here.
+        foreach (string finished in Directory.GetFiles(Path.GetTempPath(), "BlindTerm-update-worker-*.exe"))
+        {
+            try { File.Delete(finished); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         string helper = Path.Combine(Path.GetTempPath(), "BlindTerm-update-worker-" + Guid.NewGuid().ToString("N") + ".exe");
         File.Copy(installedHelper, helper);
         var info = new ProcessStartInfo(helper)

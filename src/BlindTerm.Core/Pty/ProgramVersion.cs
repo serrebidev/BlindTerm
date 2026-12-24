@@ -44,13 +44,17 @@ public static partial class ProgramVersion
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(path, "--version")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-            });
+            // A shim is run by cmd.exe, and without /d cmd runs the user's AutoRun command first:
+            // whatever that prints would be read as this program's version.
+            bool shim = Path.GetExtension(path).ToLowerInvariant() is ".cmd" or ".bat";
+            var start = shim
+                ? new ProcessStartInfo("cmd.exe", $"/d /s /c \"\"{path}\" --version\"")
+                : new ProcessStartInfo(path, "--version");
+            start.CreateNoWindow = true;
+            start.UseShellExecute = false;
+            start.RedirectStandardInput = true;
+            start.RedirectStandardOutput = true;
+            using var process = Process.Start(start);
             if (process is null) return null;
 
             process.StandardInput.Close();

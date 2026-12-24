@@ -514,7 +514,7 @@ public sealed class PtySession : ITerminalSession
     /// </summary>
     public async Task WriteLineSplit(string text, string terminator = "\r", int gapMs = 20)
     {
-        if (gapMs > 0) await _lineGate.WaitAsync().ConfigureAwait(false);
+        await _lineGate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (text.Length > 0) Write(text);
@@ -523,7 +523,7 @@ public sealed class PtySession : ITerminalSession
         }
         finally
         {
-            if (gapMs > 0) _lineGate.Release();
+            _lineGate.Release();
         }
     }
 
@@ -595,7 +595,8 @@ public sealed class PtySession : ITerminalSession
 
         _stopping.Dispose();
         _writes.Dispose();
-        _lineGate.Dispose();
+        // _lineGate is left alone: a line still waiting out its gap releases it after this, and
+        // a semaphore whose wait handle was never asked for holds nothing to free.
         IsRunning = false;
     }
 }

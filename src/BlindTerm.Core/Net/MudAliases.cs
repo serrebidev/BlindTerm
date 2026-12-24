@@ -125,15 +125,17 @@ public sealed class MudAliasBook
 
     private static string Fill(string replacement, string wholeLine, string rest, string[] words)
     {
-        var filled = new System.Text.StringBuilder(replacement);
-        filled.Replace("$*", rest);
-        filled.Replace("$0", wholeLine);
-        // Highest first. Captures stop at nine words, so there is no "$12": a replacement
-        // that writes one gets "$1" filled and the "2" left standing, which is the honest
-        // reading of what was typed.
-        for (int i = Math.Min(words.Length, 9); i >= 1; i--)
-            filled.Replace($"${i}", words[i - 1]);
-        return filled.ToString();
+        // One pass, so that a "$1" in what was typed is sent as typed rather than filled in
+        // again. Captures stop at nine words, so there is no "$12": a replacement that writes
+        // one gets "$1" filled and the "2" left standing, which is the honest reading of it.
+        return System.Text.RegularExpressions.Regex.Replace(replacement, @"\$([*0-9])", match =>
+        {
+            char which = match.Value[1];
+            if (which == '*') return rest;
+            if (which == '0') return wholeLine;
+            int word = which - '0';
+            return word <= words.Length ? words[word - 1] : match.Value;
+        });
     }
 }
 

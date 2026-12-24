@@ -124,8 +124,14 @@ public sealed class NvdaScreenReader : IScreenReader
     {
         var builder = new StringBuilder(text.Length + 32);
         builder.Append("<speak>");
-        foreach (char c in text)
+        for (int i = 0; i < text.Length; i++)
         {
+            char c = text[i];
+            if (i + 1 < text.Length && char.IsSurrogatePair(c, text[i + 1]))
+            {
+                builder.Append(c).Append(text[++i]);
+                continue;
+            }
             switch (c)
             {
                 case '&': builder.Append("&amp;"); break;
@@ -134,9 +140,10 @@ public sealed class NvdaScreenReader : IScreenReader
                 case '"': builder.Append("&quot;"); break;
                 case '\'': builder.Append("&apos;"); break;
                 default:
-                    // Characters XML forbids outright. A terminal produces them; dropping them
-                    // is better than losing the utterance they appear in.
-                    if (c is '\t' or '\n' or '\r' || c >= 0x20) builder.Append(c);
+                    // Characters XML forbids outright, half of a surrogate pair among them. A
+                    // terminal produces them; dropping them is better than losing the utterance
+                    // they appear in.
+                    if (System.Xml.XmlConvert.IsXmlChar(c)) builder.Append(c);
                     break;
             }
         }

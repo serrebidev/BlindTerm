@@ -60,8 +60,26 @@ public sealed class MudStatus
     public string? News(GmcpMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        try
+        {
+            return Read(message);
+        }
+        catch (InvalidOperationException)
+        {
+            // Valid JSON can still hold half of a surrogate pair, which is refused only when
+            // the string is read. This runs on the window's thread, and what a server sent is
+            // not a reason to end the program.
+            return null;
+        }
+    }
 
-        if (message.IsIn("Room")) return NoteRoom(message.Payload);
+    private string? Read(GmcpMessage message)
+    {
+        // Not everything under Room describes one: Room.AddPlayer and Room.RemovePlayer name a
+        // person, and read as a room they would replace this one with a room of that name.
+        if (message.Package.Equals("Room", StringComparison.OrdinalIgnoreCase)
+            || message.Package.Equals("Room.Info", StringComparison.OrdinalIgnoreCase))
+            return NoteRoom(message.Payload);
         if (message.Package.Equals("Char.Vitals", StringComparison.OrdinalIgnoreCase))
             return NoteVitals(message.Payload);
         if (message.Package.Equals("Char.Status", StringComparison.OrdinalIgnoreCase))
@@ -245,9 +263,9 @@ public sealed class MudStatus
 
     private static string[] ExitNames(JsonElement room)
     {
-        if (!room.TryGetProperty("exits", out JsonElement exits)
+        if (!Find(room, "exits", out JsonElement exits)
             // Some MUDs send a list of directions rather than a map of them to room ids.
-            && !room.TryGetProperty("exit", out exits))
+            && !Find(room, "exit", out exits))
         {
             return [];
         }

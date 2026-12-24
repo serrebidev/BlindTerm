@@ -36,6 +36,9 @@ public sealed class TelnetAccessibilityFilter
     /// <summary>Whether this host has a known opening that needs accessible rewriting.</summary>
     public bool IsActive => _cleanCoreOpening;
 
+    /// <summary>Whether part of the opening has arrived and is being withheld.</summary>
+    public bool IsHolding => !_openingFinished && _opening.Count > 0;
+
     /// <summary>
     /// Filters one text chunk. The Core opening is held only until its stable final line; all
     /// later traffic passes through immediately and byte-for-byte.

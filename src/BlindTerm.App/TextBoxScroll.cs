@@ -49,6 +49,21 @@ internal static class TextBoxScroll
         return Math.Max(0, first);
     }
 
+    /// <summary>
+    /// The line of <paramref name="text"/> a caret offset is in, as far as its line breaks go.
+    ///
+    /// Read out of the text because the control's own line numbers count wrapped rows, and
+    /// TextBox.Lines does not: past the first line too wide for the window, one is no index
+    /// into the other.
+    /// </summary>
+    public static string LineAt(string text, int offset)
+    {
+        offset = Math.Clamp(offset, 0, text.Length);
+        int start = offset == 0 ? 0 : text.LastIndexOf('\n', offset - 1) + 1;
+        int end = text.IndexOf('\n', offset);
+        return text[start..(end < 0 ? text.Length : end)].TrimEnd('\r');
+    }
+
     /// <summary>Scrolls so the last line is in view, leaving the selection untouched.</summary>
     public static void ToBottom(TextBox box)
     {

@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using BlindTerm.Core;
+using BlindTerm.Core.Mud;
 using BlindTerm.Core.Net;
 using BlindTerm.Core.Speech;
 
@@ -29,6 +30,9 @@ internal sealed class TelnetConnectForm : Form
     private readonly AppSettings _settings;
     private readonly Action<string, string>? _saveDirectorySettings;
     private readonly Announcer? _speaker;
+
+    /// <summary>The listing the fields were last filled in from, for its other port.</summary>
+    private MudGame? _chosen;
 
     /// <summary>Where to connect, once the dialog has been answered.</summary>
     public TelnetTarget Target { get; private set; } = new(string.Empty, TelnetAddress.DefaultPort);
@@ -160,6 +164,24 @@ internal sealed class TelnetConnectForm : Form
         Controls.Add(fields);
         AcceptButton = _connect;
         CancelButton = cancel;
+
+        _secure.CheckedChanged += (_, _) => SwitchPort();
+        // The button names what it is about to dial, so it stops doing that once the fields
+        // no longer say the same.
+        _host.TextChanged += (_, _) => _connect.AccessibleName = "Connect";
+        _port.ValueChanged += (_, _) => _connect.AccessibleName = "Connect";
+        _secure.CheckedChanged += (_, _) => _connect.AccessibleName = "Connect";
+    }
+
+    /// <summary>
+    /// Follows the encryption box to the port the chosen listing publishes for it. A port typed
+    /// by hand is left alone.
+    /// </summary>
+    private void SwitchPort()
+    {
+        if (_chosen is not { TlsPort: int tls } game || _host.Text != game.Host) return;
+        if (_secure.Checked && _port.Value == game.Port) _port.Value = tls;
+        else if (!_secure.Checked && _port.Value == tls && game.Port is >= 1 and <= 65535) _port.Value = game.Port;
     }
 
     /// <summary>
@@ -173,7 +195,13 @@ internal sealed class TelnetConnectForm : Form
     {
         using var browser = new MudBrowserForm(_settings, _saveDirectorySettings, _speaker);
         if (browser.ShowDialog(this) != DialogResult.OK || browser.Chosen is not { } game) return;
+        Fill(game);
+    }
 
+    /// <summary>Fills the fields in from a listing and leaves focus on Connect.</summary>
+    internal void Fill(MudGame game)
+    {
+        _chosen = null;
         _host.Text = game.Host;
         // A listing that publishes an encrypted port is taken at its word, because a MUD only
         // publishes one when it means it to be used. Unticking it here goes back to the plain
@@ -188,6 +216,7 @@ internal sealed class TelnetConnectForm : Form
             _port.Value = Math.Clamp(game.Port, (int)_port.Minimum, (int)_port.Maximum);
             _secure.Checked = false;
         }
+        _chosen = game;
 
         // Focus lands on Connect, so Enter finishes the job and the button's own name says what
         // is about to be dialled. It was described rather than named, and a description is not

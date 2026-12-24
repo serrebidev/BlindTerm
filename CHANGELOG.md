@@ -4,6 +4,20 @@ Readable release history for BlindTerm. This starts with the first build
 that was complete enough to install and use, rather than pretending the
 earlier prototypes were something anyone could have run.
 
+## v0.7.39 - 2026-12-24
+
+- Enter on an empty line at a MUD is sent, so "Press Return to continue" works. It used to send nothing.
+- Pasting several lines no longer sends an extra Ctrl+J after each one, and pasted text can no longer end a paste early and be read as typing. A clipboard that another program is holding is announced instead of ending BlindTerm.
+- Enter in the trigger list and in the trigger test box does what those controls say, instead of pressing Save.
+- Reading the current line, and moving to the program's cursor, land on the right line when long lines wrap.
+- Speech: a line holding half of an emoji or another broken character is spoken instead of lost. Emoji typed into a program arrive whole.
+- Change Directory works in Command Prompt, also to another drive. Copying a command's output after the screen was cleared says it is not available instead of copying everything.
+- MUDs: somebody entering a room is no longer announced as a new room, text typed into an alias keeps its dollar signs, and a sound still being downloaded is not reported as missing. Core MUD's opening is shown after two seconds even if it has changed.
+- MUD connections: a refused option is not refused back, which could go on for ever, and broken text in a status message no longer ends BlindTerm.
+- Connecting: unticking Secure connection goes back to the plain port of the MUD you chose, the Connect button no longer names an address you have since changed, and saving a MUDVerse key fetches the list again. A certificate question at startup is no longer closed after 30 seconds.
+- Updates replace only BlindTerm's own files, so the uninstaller and your files beside a portable copy stay. They work when BlindTerm is on another drive, restart without administrator rights, start BlindTerm again when they fail, and say when other BlindTerm windows will close.
+- Programs with a dot in their name, such as python3.12, are found. Quotes in a command given to BlindTerm at startup are kept. The version of an agent installed as a .cmd file is read correctly when Command Prompt has an AutoRun command.
+
 ## v0.7.38 - 2026-12-19
 
 - The Microsoft Store copy: Check for Updates opens the Store's updates page, because the Store updates that copy and it cannot replace its own files. The startup check is off there.

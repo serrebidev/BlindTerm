@@ -20,6 +20,9 @@ public sealed class SoundDownloader : IDisposable
 
     /// <summary>URLs already tried, so a MUD naming something it does not have is not a loop.</summary>
     private readonly HashSet<string> _attempted = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>URLs being fetched now. Asked for again, the answer is still "on its way".</summary>
+    private readonly HashSet<string> _fetching = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
 
     /// <summary>
@@ -62,13 +65,19 @@ public sealed class SoundDownloader : IDisposable
 
         lock (_gate)
         {
+            if (_fetching.Contains(source.AbsoluteUri)) return MspFetch.Fetching();
             // One attempt per address. A MUD that names a sound it does not have would
             // otherwise send this back to the network on every room description.
             if (_attempted.Count >= MaximumAttempts || !_attempted.Add(source.AbsoluteUri))
                 return MspFetch.No();
+            _fetching.Add(source.AbsoluteUri);
         }
 
-        _ = Task.Run(() => FetchNow(source, destination));
+        _ = Task.Run(() =>
+        {
+            FetchNow(source, destination);
+            lock (_gate) _fetching.Remove(source.AbsoluteUri);
+        });
         return MspFetch.Fetching();
     }
 

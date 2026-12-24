@@ -163,7 +163,10 @@ public sealed class TerminalHost : IDisposable
     /// Whether a Windows shell on this machine is reading the line, so that what it would run
     /// can be looked up here. WSL, SSH and anything the shell has started are somewhere else.
     /// </summary>
-    public bool AtWindowsShellPrompt
+    public bool AtWindowsShellPrompt => WindowsShellAtPrompt is not null;
+
+    /// <summary>"pwsh", "powershell" or "cmd" when one of them is reading the line, or null.</summary>
+    public string? WindowsShellAtPrompt
     {
         get
         {
@@ -171,19 +174,20 @@ public sealed class TerminalHost : IDisposable
             lock (_gate)
             {
                 if (_session is not PtySession
-                    { Kind: TerminalSessionKind.Shell or TerminalSessionKind.Handoff } pty) return false;
+                    { Kind: TerminalSessionKind.Shell or TerminalSessionKind.Handoff } pty) return null;
                 pid = pty.ProcessId;
             }
-            if (pid <= 0 || ProcessTree.HasChild(pid)) return false;
+            if (pid <= 0 || ProcessTree.HasChild(pid)) return null;
             try
             {
                 using var shell = System.Diagnostics.Process.GetProcessById(pid);
-                return shell.ProcessName.ToLowerInvariant() is "pwsh" or "powershell" or "cmd";
+                string name = shell.ProcessName.ToLowerInvariant();
+                return name is "pwsh" or "powershell" or "cmd" ? name : null;
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException
                                        or System.ComponentModel.Win32Exception)
             {
-                return false; // it exited while being asked about
+                return null; // it exited while being asked about
             }
         }
     }
@@ -556,10 +560,13 @@ public sealed class TerminalHost : IDisposable
     {
         if (lines.Count == 0) return;
 
-        TerminalUpdate update;
-        lock (_gate) update = _core.AppendExternal(lines, quiet);
-
-        Post(() => Updated?.Invoke(update));
+        // Posted inside the gate, as the session's own output is. Outside it, output arriving
+        // in between is posted first, and the window is told about the two in the wrong order.
+        lock (_gate)
+        {
+            TerminalUpdate update = _core.AppendExternal(lines, quiet);
+            Post(() => Updated?.Invoke(update));
+        }
     }
 
     /// <summary>

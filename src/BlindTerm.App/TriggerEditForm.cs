@@ -219,8 +219,9 @@ internal sealed class TriggerEditForm : Form
         // Enter belongs to the box being typed in rather than to the dialog's Save button.
         // Left to the default button it saved the trigger and closed the editor, so the report
         // this box exists to produce never appeared and the trigger was written from a form
-        // nobody had finished checking -- the same trap the MUD browser's search box is wired
-        // against, and the same fix.
+        // nobody had finished checking. Handling KeyDown is not enough on its own: the form
+        // gives Enter to its default button first, unless the box claims the key here.
+        _test.PreviewKeyDown += (_, e) => e.IsInputKey |= e.KeyData == Keys.Enter;
         _test.KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Enter) return;

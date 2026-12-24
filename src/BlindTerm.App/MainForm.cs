@@ -80,6 +80,7 @@ public sealed class MainForm : Form
     private readonly ScreenNews _screenNews = new();
     private readonly ForegroundProgramState _foregroundProgram;
     private readonly CommandCompletionInput _completionInput = new();
+    private readonly TypedCharacters _typed = new();
     private readonly CommandCompletionEcho _completionEcho = new();
     private readonly LatestResponse _latestResponse = new();
 
@@ -702,8 +703,9 @@ public sealed class MainForm : Form
 
             // Land on the row the program's cursor is on, so reading starts where the user is
             // rather than at the top of a screenful of editor furniture.
-            int row = Math.Clamp(_host.Engine.CursorScreenRow, 0, Math.Max(0, _transcript.Lines.Length - 1));
-            MoveCaret(_transcript.GetFirstCharIndexFromLine(row));
+            // Counted here, because the text box counts a row it had to wrap as two.
+            MoveCaret(_screen!.Take(Math.Max(0, _host.Engine.CursorScreenRow))
+                              .Sum(row => row.Length + Environment.NewLine.Length));
             _transcript.Focus();
             _screenSurface.Visible = false;
             _screenKeyboard.Visible = false;
@@ -1092,10 +1094,8 @@ public sealed class MainForm : Form
 
     private void SpeakCaretLine()
     {
-        int line = _transcript.GetLineFromCharIndex(_transcript.SelectionStart);
-        string[] lines = _transcript.Lines;
-        if (line >= 0 && line < lines.Length)
-            Say(string.IsNullOrWhiteSpace(lines[line]) ? "blank" : lines[line]);
+        string line = TextBoxScroll.LineAt(_transcript.Text, _transcript.SelectionStart);
+        Say(string.IsNullOrWhiteSpace(line) ? "blank" : line);
     }
 
     private void SpeakCurrentLine()
@@ -1241,7 +1241,7 @@ public sealed class MainForm : Form
         {
             MspProblem.NotHere =>
                 "This MUD's sounds are not on this machine. Turn on Download sounds a MUD "
-                + "offers, in the Read menu, to fetch them.",
+                + "offers, in the Tools menu under Reading, to fetch them.",
             // Said once, and only because the first request for a sound that has to be fetched
             // is silent by its nature: the fetch is in the background, so this is the only
             // moment anyone could be told why nothing was heard. From the next trigger on it
@@ -1549,13 +1549,20 @@ public sealed class MainForm : Form
         if (picker.ShowDialog(this) != DialogResult.OK) return;
 
         string path = picker.SelectedPath;
-        // Quote it: a chosen folder very often has spaces in it, and the single quotes stop
-        // PowerShell expanding anything inside. A literal quote in a path is doubled to escape
-        // it, which is the same in PowerShell and in POSIX shells.
-        _host.SendLine($"cd '{path.Replace("'", "''")}'");
+        _host.SendLine(ChangeDirectoryLine(_host.WindowsShellAtPrompt, path));
         Say($"Changing to {path}");
         FocusCommandLine();
     }
+
+    /// <summary>
+    /// The cd a shell understands.
+    ///
+    /// Quoted, because a chosen folder very often has spaces in it. Single quotes stop
+    /// PowerShell expanding anything inside, and a literal one is doubled to escape it. To cmd
+    /// they are part of the name, and it stays on the drive it is on unless told otherwise.
+    /// </summary>
+    internal static string ChangeDirectoryLine(string? shell, string path)
+        => shell == "cmd" ? $"cd /d \"{path}\"" : $"cd '{path.Replace("'", "''")}'";
 
     private void CopyAll()
     {
@@ -1585,6 +1592,17 @@ public sealed class MainForm : Form
             }
         }
         Say(said);
+    }
+
+    /// <summary>The text on the clipboard, or nothing, having said so if another program holds it.</summary>
+    private string ClipboardText()
+    {
+        try { return Clipboard.GetText(); }
+        catch (ExternalException)
+        {
+            Say("Another program is using the clipboard. Try again.");
+            return string.Empty;
+        }
     }
 
     // ---- Triggers ----
@@ -1648,8 +1666,6 @@ public sealed class MainForm : Form
         try
         {
             _settingsStore.Save(next);
-            bool resized = next.Columns != _host.Engine.Columns || next.Rows != _host.Engine.Rows;
-            if (resized) _host.Resize(next.Columns, next.Rows);
             _settings.Shell = next.Shell;
             _settings.Columns = next.Columns;
             _settings.Rows = next.Rows;
@@ -1677,6 +1693,11 @@ public sealed class MainForm : Form
             _soundDownloads?.Dispose();
             _soundDownloads = null;
             ConfigureAutomaticUpdates();
+            // Last, because it can fail where the session has ended. Everything above is
+            // already in the file, and this window has to hold the same or its next save puts
+            // the old choices back.
+            bool resized = next.Columns != _host.Engine.Columns || next.Rows != _host.Engine.Rows;
+            if (resized) _host.Resize(next.Columns, next.Rows);
             Say(resized ? "Settings saved and terminal resized" : "Settings saved");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
@@ -1779,6 +1800,13 @@ public sealed class MainForm : Form
             return;
         }
         int index = _commandBlockIndex < 0 ? blocks.Count - 1 : _commandBlockIndex;
+        // Clearing the screen forgets where a command was. Its output is then not the whole
+        // transcript, which is what copying it would have put on the clipboard.
+        if (blocks[index] is { IsResolved: false, OutputStartLine: < 0 })
+        {
+            Say("Command location is not available");
+            return;
+        }
         string text = _host.Core.CommandBlocks.CopyOutput(index, _host.Transcript);
         CopyToClipboard(text, "Copied command output");
     }
@@ -1807,7 +1835,7 @@ public sealed class MainForm : Form
         {
             if (automatic) return;
             Say("The Microsoft Store updates this copy. Opening it");
-            Process.Start(new ProcessStartInfo(StoreCopy.UpdatesPage) { UseShellExecute = true });
+            ExternalLinks.Open(this, StoreCopy.UpdatesPage);
             return;
         }
         if (_checkingForUpdates) return;
@@ -1838,7 +1866,12 @@ public sealed class MainForm : Form
             string notes = string.IsNullOrWhiteSpace(manifest.NotesSummary)
                 ? $"BlindTerm {manifest.Version} is available."
                 : $"BlindTerm {manifest.Version} is available. {manifest.NotesSummary}";
-            if (MessageBox.Show(this, $"{notes}\n\nDownload and install it now?", "BlindTerm update",
+            // One process holds every window, and the files cannot be replaced until it ends.
+            int windows = Application.OpenForms.OfType<MainForm>().Count();
+            string closing = windows > 1
+                ? $" All {windows} BlindTerm windows will close, with whatever is running in them."
+                : string.Empty;
+            if (MessageBox.Show(this, $"{notes}\n\nDownload and install it now?{closing}", "BlindTerm update",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
 
             Say("Downloading update");
@@ -1846,7 +1879,7 @@ public sealed class MainForm : Form
             UpdateClient.LaunchApply(archive, Environment.ProcessId,
                 AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
             Say("Update downloaded. BlindTerm will restart");
-            Close();
+            foreach (MainForm window in Application.OpenForms.OfType<MainForm>().ToList()) window.Close();
         }
         catch (OperationCanceledException) { }
         // Everything, not a list of the exceptions expected. This runs from a timer and from
@@ -2088,10 +2121,17 @@ public sealed class MainForm : Form
     private void SendMudText(string text)
     {
         string line = _aliases.TryExpand(text, out string expanded) ? expanded : text;
-        foreach (string part in line.Split(';',
-                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            SendMudCommand(part);
+        foreach (string part in MudCommands(line)) SendMudCommand(part);
     }
+
+    /// <summary>
+    /// The commands in a line. An empty line is one of them: it is what "Press Return to
+    /// continue" asks for, and what makes a MUD show its prompt again.
+    /// </summary>
+    internal static string[] MudCommands(string line)
+        => string.IsNullOrWhiteSpace(line)
+            ? [string.Empty]
+            : line.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
     /// Sends one command to the MUD, remembering it in the breadcrumb trail first if it is
@@ -2735,9 +2775,8 @@ public sealed class MainForm : Form
 
             if (IsPasteChord(keyData))
             {
-                if (Clipboard.ContainsText())
-                    _host.Send(KeyTranslator.Paste(Clipboard.GetText(),
-                                                   _host.Engine.BracketedPaste));
+                if (ClipboardText() is { Length: > 0 } pasted)
+                    _host.Send(KeyTranslator.Paste(pasted, _host.Engine.BracketedPaste));
                 return base.ProcessCmdKey(ref message, keyData);
             }
 
@@ -2780,9 +2819,8 @@ public sealed class MainForm : Form
         // block is taken as one chunk instead of as keys to re-indent one at a time.
         if (IsPasteChord(keyData))
         {
-            if (Clipboard.ContainsText())
-                _host.Send(KeyTranslator.Paste(Clipboard.GetText(),
-                                               _host.Engine.BracketedPaste));
+            if (ClipboardText() is { Length: > 0 } pasted)
+                _host.Send(KeyTranslator.Paste(pasted, _host.Engine.BracketedPaste));
             return true;
         }
 
@@ -2840,7 +2878,7 @@ public sealed class MainForm : Form
 
         if (LivePassthrough && !char.IsControl(e.KeyChar))
         {
-            _host.Send(Encoding.UTF8.GetBytes(e.KeyChar.ToString()));
+            _host.Send(_typed.Encode(e.KeyChar));
             // Do not mark the event handled. The proxy is a real edit control, so it updates its
             // local line and NVDA can apply the user's keyboard-echo preference normally.
             return;
@@ -2906,6 +2944,7 @@ public sealed class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _soundTimer.Dispose();
+        _mudTimerPump.Dispose();
         _sounds?.Dispose();
         _triggerSounds?.Dispose();
         _soundDownloads?.Dispose();

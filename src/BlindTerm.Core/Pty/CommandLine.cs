@@ -145,8 +145,10 @@ internal static class CommandLine
             // "codex.exe" is worth a second look as "codex", because an .exe is what someone
             // reasonably expects a command to be and the shim beside it is what actually
             // exists. Only for .exe: any other extension names a real, different file.
-            if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)) yield break;
-            program = Path.GetFileNameWithoutExtension(program);
+            if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                program = Path.GetFileNameWithoutExtension(program);
+            // The dot in "python3.12" is part of the name, not the start of an extension.
+            else if (extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) yield break;
         }
 
         // Lowercased: PATHEXT is conventionally written in capitals, the files themselves are

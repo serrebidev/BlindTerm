@@ -76,6 +76,8 @@ internal sealed class TriggersForm : Form
             "Each item says what it watches for and what it does. Space turns one on or off, "
             + "Enter opens it, and Delete removes it.";
         _list.TabIndex = 1;
+        // Claimed here, or the form gives Enter to the Save button and the list never sees it.
+        _list.PreviewKeyDown += (_, e) => e.IsInputKey |= e.KeyData == Keys.Enter;
         _list.KeyDown += OnListKeyDown;
         _list.DoubleClick += (_, _) => EditSelected();
         _list.ItemCheck += OnItemCheck;

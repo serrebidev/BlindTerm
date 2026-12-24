@@ -105,8 +105,8 @@ public sealed class TelnetProtocol
     private readonly List<GmcpMessage> _gmcp = new();
     private readonly List<MsdpMessage> _msdp = new();
     private readonly HashSet<string> _msdpReported = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _serverStatus =
-        new(StringComparer.OrdinalIgnoreCase);
+    // Replaced whole by each report, never changed: the window reads it while this thread writes.
+    private volatile IReadOnlyDictionary<string, string> _serverStatus = new Dictionary<string, string>();
     private readonly string _clientName;
 
     private State _state = State.Data;
@@ -356,7 +356,9 @@ public sealed class TelnetProtocol
 
     private void AnswerWont(byte option, List<byte> reply)
     {
-        if (_remoteOn.Remove(option) || !TheyMayPerform(option)) Send(Dont, option, reply);
+        // Answered only when it changes something. Confirming a refusal of an option that was
+        // never on invites the far end to confirm it back, for as long as the connection lasts.
+        if (_remoteOn.Remove(option)) Send(Dont, option, reply);
         if (option == OptMsdp) _msdpReported.Clear();
     }
 
@@ -372,7 +374,7 @@ public sealed class TelnetProtocol
 
     private void AnswerDont(byte option, List<byte> reply)
     {
-        if (_localOn.Remove(option) || !WeCanPerform(option)) Send(Wont, option, reply);
+        if (_localOn.Remove(option)) Send(Wont, option, reply);
     }
 
     /// <summary>
@@ -466,6 +468,7 @@ public sealed class TelnetProtocol
 
     private void ReadServerStatus()
     {
+        var report = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string? name = null;
         var text = new List<byte>();
         bool inValue = false;
@@ -482,7 +485,7 @@ public sealed class TelnetProtocol
             string value = Take();
             if (name is not { Length: > 0 }) return;
             // A server may repeat a variable to give it several values.
-            _serverStatus[name] = _serverStatus.TryGetValue(name, out string? had) && had.Length > 0
+            report[name] = report.TryGetValue(name, out string? had) && had.Length > 0
                 ? $"{had}, {value}"
                 : value;
         }
@@ -507,6 +510,7 @@ public sealed class TelnetProtocol
             }
         }
         if (inValue) Close();
+        _serverStatus = report;
     }
 
     private void Subnegotiated(List<byte> reply)

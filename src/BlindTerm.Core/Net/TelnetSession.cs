@@ -24,6 +24,9 @@ public sealed class TelnetSession : ITerminalSession
 {
     private const int ReadBuffer = 16 * 1024;
 
+    /// <summary>How long a withheld opening may go without another byte before it is shown as it is.</summary>
+    private const int OpeningPatienceMicroseconds = 2_000_000;
+
     private readonly BlockingCollection<byte[]> _writes = new(new ConcurrentQueue<byte[]>());
     private readonly CancellationTokenSource _stopping = new();
 
@@ -273,6 +276,16 @@ public sealed class TelnetSession : ITerminalSession
         {
             while (!_stopping.IsCancellationRequested)
             {
+                // An opening held back for rewriting waits for a line the MUD may no longer
+                // send. A host that has stopped talking is waiting for a login, and holding the
+                // question back any longer is a connection that says nothing at all.
+                if (_accessibility is { IsHolding: true }
+                    && !_client!.Client.Poll(OpeningPatienceMicroseconds, SelectMode.SelectRead))
+                {
+                    byte[] opening = _accessibility.Flush();
+                    if (opening.Length > 0) Output?.Invoke(opening);
+                }
+
                 int read = _stream!.Read(received, 0, received.Length);
                 if (read <= 0) break;
 
@@ -405,7 +418,7 @@ public sealed class TelnetSession : ITerminalSession
 
     public async Task WriteLineSplit(string text, string terminator, int gapMs)
     {
-        if (gapMs > 0) await _lineGate.WaitAsync().ConfigureAwait(false);
+        await _lineGate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (text.Length > 0) Write(text);
@@ -414,7 +427,7 @@ public sealed class TelnetSession : ITerminalSession
         }
         finally
         {
-            if (gapMs > 0) _lineGate.Release();
+            _lineGate.Release();
         }
     }
 
@@ -450,7 +463,8 @@ public sealed class TelnetSession : ITerminalSession
 
         _stopping.Dispose();
         _writes.Dispose();
-        _lineGate.Dispose();
+        // _lineGate is left alone: a line still waiting out its gap releases it after this, and
+        // a semaphore whose wait handle was never asked for holds nothing to free.
         IsRunning = false;
     }
 }

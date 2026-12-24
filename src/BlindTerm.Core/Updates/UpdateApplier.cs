@@ -27,15 +27,13 @@ public static class UpdateApplier
                 ZipFile.ExtractToDirectory(archive, staging, overwriteFiles: true);
                 string source = FindPayloadRoot(staging, executableName);
                 ReplaceContents(install, source, executableName);
-                Process.Start(new ProcessStartInfo(Path.Combine(install, executableName))
-                {
-                    UseShellExecute = true,
-                    WorkingDirectory = install,
-                });
                 return 0;
             }
             finally
             {
+                // Whether or not it worked. A replacement that failed has been put back, and the
+                // window that was closed for it is owed to its user either way.
+                Restart(install, executableName);
                 UpdateClient.TryDelete(staging);
                 UpdateClient.TryDelete(Path.GetDirectoryName(archive) ?? string.Empty);
             }
@@ -44,6 +42,26 @@ public static class UpdateApplier
         {
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Starts BlindTerm again, as the person using it rather than as an administrator.
+    ///
+    /// An installed copy lives in Program Files, so this worker is elevated, and a program it
+    /// starts is elevated too: every shell opened in BlindTerm after an update would have been
+    /// an administrator's. Explorer runs as the user and passes that on.
+    /// </summary>
+    private static void Restart(string install, string executableName)
+    {
+        string executable = Path.Combine(install, executableName);
+        if (!File.Exists(executable)) return;
+        try
+        {
+            Process.Start(Environment.IsPrivilegedProcess
+                ? new ProcessStartInfo("explorer.exe", $"\"{executable}\"")
+                : new ProcessStartInfo(executable) { UseShellExecute = true, WorkingDirectory = install });
+        }
+        catch (System.ComponentModel.Win32Exception) { }
     }
 
     private static void ValidatePaths(string install, string archive, string executableName)
@@ -83,24 +101,28 @@ public static class UpdateApplier
         throw new InvalidDataException("The update archive has no application executable.");
     }
 
+    /// <summary>
+    /// Puts the new files in place of the old ones of the same name, or puts everything back.
+    ///
+    /// Only names the update brings are touched. The folder can hold more than BlindTerm: the
+    /// uninstaller, and in a portable copy whatever its owner keeps beside it.
+    /// </summary>
     internal static void ReplaceContents(string install, string source, string executableName)
     {
         string backup = install.TrimEnd(Path.DirectorySeparatorChar) + ".previous-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
         Directory.CreateDirectory(backup);
         bool installed = false;
+        var placed = new List<string>();
         try
         {
-            foreach (string path in Directory.GetFileSystemEntries(install))
-            {
-                string name = Path.GetFileName(path);
-                if (Preserved(name)) continue;
-                MoveEntry(path, Path.Combine(backup, name));
-            }
             foreach (string path in Directory.GetFileSystemEntries(source))
             {
                 string name = Path.GetFileName(path);
                 if (Preserved(name)) continue;
-                MoveEntry(path, Path.Combine(install, name));
+                string target = Path.Combine(install, name);
+                if (Path.Exists(target)) MoveEntry(target, Path.Combine(backup, name));
+                placed.Add(target);
+                MoveEntry(path, target);
             }
             installed = true;
         }
@@ -108,10 +130,14 @@ public static class UpdateApplier
         {
             try
             {
-                foreach (string path in Directory.GetFileSystemEntries(install))
-                    if (!Preserved(Path.GetFileName(path))) UpdateClient.TryDelete(path);
+                foreach (string path in placed)
+                {
+                    UpdateClient.TryDelete(path);
+                    File.Delete(path);
+                }
                 foreach (string path in Directory.GetFileSystemEntries(backup))
                     MoveEntry(path, Path.Combine(install, Path.GetFileName(path)));
+                Directory.Delete(backup);
             }
             catch
             {
@@ -129,9 +155,20 @@ public static class UpdateApplier
         => name.Equals("settings.json", StringComparison.OrdinalIgnoreCase)
            || name.Equals(".windows-installed", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Moves a file, or a folder a file at a time: Windows will not move a folder to another
+    /// drive, and the update is unpacked on the one that holds the temporary folder.
+    /// </summary>
     private static void MoveEntry(string source, string target)
     {
-        if (Directory.Exists(source)) Directory.Move(source, target);
-        else File.Move(source, target, overwrite: true);
+        if (!Directory.Exists(source))
+        {
+            File.Move(source, target, overwrite: true);
+            return;
+        }
+        Directory.CreateDirectory(target);
+        foreach (string path in Directory.GetFileSystemEntries(source))
+            MoveEntry(path, Path.Combine(target, Path.GetFileName(path)));
+        Directory.Delete(source);
     }
 }

@@ -156,7 +156,13 @@ internal sealed class MudBrowserForm : Form
             OpenWebsite);
         _website.Enabled = false;
         Button key = Button("MUDVerse &key...", "Enter or change the API key BlindTerm reads the directory with.",
-            () => AskForKey());
+            async () =>
+            {
+                if (!AskForKey()) return;
+                // The genre boxes hold the other directory's identifiers, and the list its games.
+                await LoadFilters();
+                Fetch(page: 1, focusResults: false);
+            });
         var close = new Button
         {
             Text = "Cancel",
@@ -273,6 +279,7 @@ internal sealed class MudBrowserForm : Form
         _loaded = true;
 
         await LoadFilters();
+        if (IsDisposed || Disposing) return;
         _ready = true;
         Fetch(page: 1);
     }
@@ -347,12 +354,14 @@ internal sealed class MudBrowserForm : Form
         try
         {
             MudDirectoryFilters filters = await directory.FiltersAsync();
+            if (IsDisposed || Disposing) return;
             Populate(_genre, "All genres", filters.Themes);
             Populate(_type, "All game types", filters.GameTypes);
             Populate(_roleplaying, "Any roleplaying policy", filters.Roleplaying);
         }
         catch (MudDirectoryException ex)
         {
+            if (IsDisposed || Disposing) return;
             // A missing taxonomy is not fatal: everything still works unfiltered, and saying
             // so beats three empty combo boxes with no explanation.
             _status.Text = "The genre list could not be fetched. " + ex.Message;
@@ -360,6 +369,8 @@ internal sealed class MudBrowserForm : Form
         }
         catch (Exception ex)
         {
+            // Closing the window abandons the request, which is not a failure to read out.
+            if (IsDisposed || Disposing) return;
             // This is awaited from an async void handler, so an exception that escapes ends
             // the process. A directory address typed without a scheme is the ordinary way
             // that used to happen: it is not an address, and the request for it is refused
@@ -405,6 +416,7 @@ internal sealed class MudBrowserForm : Form
     /// </param>
     private async void Fetch(int page, bool focusResults)
     {
+        if (IsDisposed || Disposing) return;
         IMudDirectory directory = Directory();
         _settle.Stop();
 

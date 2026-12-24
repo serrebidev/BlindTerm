@@ -86,7 +86,7 @@ internal static class Program
         }
         else if (!embedding)
         {
-            string shell = args.Length > 0 ? string.Join(' ', args) : ShellFor(settings.Shell);
+            string shell = args.Length > 0 ? CommandLineFrom(args) : ShellFor(settings.Shell);
             windows.OpenShell(shell, settings, settingsStore);
         }
         else if (!DefaultTerminalServer.IsListening)
@@ -97,6 +97,20 @@ internal static class Program
 
         Application.Run(windows);
         DefaultTerminalServer.Stop();
+    }
+
+    /// <summary>
+    /// The command line these arguments were, with the quotes Windows took off put back.
+    /// One argument alone is a whole command line already.
+    /// </summary>
+    internal static string CommandLineFrom(string[] args)
+        => args.Length == 1 ? args[0] : string.Join(' ', args.Select(Quoted));
+
+    private static string Quoted(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(char.IsWhiteSpace)) return argument;
+        // A backslash in front of the closing quote would escape it.
+        return $"\"{argument.Replace("\"", "\\\"")}{(argument.EndsWith('\\') ? "\\" : "")}\"";
     }
 
     /// <summary>
@@ -297,6 +311,10 @@ internal sealed class TerminalWindows : ApplicationContext
     public async void OpenTelnet(TelnetTarget target, AppSettings settings, SettingsStore store)
     {
         ArgumentNullException.ThrowIfNull(target);
+        // This connection is what the process was started for, however long it takes to dial
+        // and however long a certificate takes to read. Nothing else is being waited for.
+        StopWaiting();
+        SynchronizationContext ui = SynchronizationContext.Current!;
         var terminal = new TerminalHost(settings.Columns, settings.Rows, SynchronizationContext.Current!);
         // Said before the connection, because connecting happens before the window does. A host
         // that takes twenty seconds to answer used to be twenty seconds in which a blind user
@@ -317,7 +335,7 @@ internal sealed class TerminalWindows : ApplicationContext
             // expected here.
             if (!AcceptCertificate(null, certificate))
             {
-                if (!_everOpened) ExitThread();
+                ExitIfNothingOpened(ui);
                 return;
             }
             OpenTelnet(certificate.Anyway, settings, store);
@@ -337,7 +355,7 @@ internal sealed class TerminalWindows : ApplicationContext
                 "BlindTerm could not connect", MessageBoxButtons.OK, MessageBoxIcon.Error);
             // Nothing opened, and nothing else is going to: a launch that was only ever this
             // connection has no window to keep the process alive for.
-            if (!_everOpened) ExitThread();
+            ExitIfNothingOpened(ui);
             return;
         }
 
@@ -426,6 +444,13 @@ internal sealed class TerminalWindows : ApplicationContext
             if (--_open <= 0) ExitThread();
         };
     }
+
+    /// <summary>
+    /// Ends a process that has no window. Posted, because a connection can fail before
+    /// Application.Run has begun, and an exit asked for by then is one nobody hears.
+    /// </summary>
+    private void ExitIfNothingOpened(SynchronizationContext ui)
+        => ui.Post(_ => { if (!_everOpened) ExitThread(); }, null);
 
     private void StopWaiting()
     {

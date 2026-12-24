@@ -42,8 +42,22 @@ public sealed record GmcpMediaRequest(
     /// </summary>
     public static bool TryParse(GmcpMessage message, [NotNullWhen(true)] out GmcpMediaRequest? request)
     {
-        request = null;
         ArgumentNullException.ThrowIfNull(message);
+        try
+        {
+            return TryRead(message, out request);
+        }
+        catch (InvalidOperationException)
+        {
+            // Valid JSON whose string is half of a surrogate pair is refused only on reading it.
+            request = null;
+            return false;
+        }
+    }
+
+    private static bool TryRead(GmcpMessage message, [NotNullWhen(true)] out GmcpMediaRequest? request)
+    {
+        request = null;
 
         GmcpMediaKind kind;
         if (message.Package.Equals("Client.Media.Play", StringComparison.OrdinalIgnoreCase)) kind = GmcpMediaKind.Play;

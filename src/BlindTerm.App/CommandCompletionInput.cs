@@ -3,6 +3,27 @@ using System.Text;
 namespace BlindTerm.App;
 
 /// <summary>
+/// Turns typed characters into the bytes for them.
+///
+/// An emoji is typed as two characters, one key press event each, and neither half means
+/// anything alone: encoded separately they reach the program as two replacement marks.
+/// </summary>
+internal sealed class TypedCharacters
+{
+    private char? _firstHalf;
+
+    public byte[] Encode(char character)
+    {
+        char? first = _firstHalf;
+        _firstHalf = char.IsHighSurrogate(character) ? character : null;
+        if (_firstHalf is not null) return [];
+        return Encoding.UTF8.GetBytes(first is char high && char.IsLowSurrogate(character)
+            ? new string([high, character])
+            : character.ToString());
+    }
+}
+
+/// <summary>
 /// Bridges BlindTerm's native buffered edit field to a terminal program's live line editor
 /// when the user asks that program to complete text with Tab.
 /// </summary>
@@ -21,6 +42,8 @@ internal sealed class CommandCompletionInput
     /// </summary>
     public bool HasText { get; private set; }
 
+    private readonly TypedCharacters _typed = new();
+
     /// <summary>Flushes the pending native text once and appends the terminal Tab byte.</summary>
     public byte[] Begin(string pendingText)
     {
@@ -36,13 +59,16 @@ internal sealed class CommandCompletionInput
         return completion;
     }
 
-    /// <summary>Returns a typed character only while the terminal owns the line.</summary>
+    /// <summary>
+    /// Returns a typed character only while the terminal owns the line. Empty for the first
+    /// half of a character that arrives as two.
+    /// </summary>
     public byte[]? Character(char character)
     {
         if (!Active || char.IsControl(character)) return null;
 
         HasText = true;
-        return Encoding.UTF8.GetBytes(character.ToString());
+        return _typed.Encode(character);
     }
 
     /// <summary>
